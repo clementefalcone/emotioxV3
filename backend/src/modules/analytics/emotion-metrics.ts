@@ -102,9 +102,24 @@ const MICRO_MAX_DURATION_MS = 500;
 const MICRO_BRIEF_THRESHOLD_MS = 200;
 const MICRO_BASELINE_WINDOW = 20;
 
-const emptyDistribution = (): Record<EkmanEmotion, number> => ({
+export const emptyDistribution = (): Record<EkmanEmotion, number> => ({
   joy: 0, sadness: 0, surprise: 0, anger: 0, disgust: 0, fear: 0, neutral: 0,
 });
+
+const hasNumericValues = (value: unknown): boolean =>
+  !!value && typeof value === 'object' && !Array.isArray(value) &&
+  Object.values(value as Record<string, unknown>).every(Number.isFinite);
+
+export const isEmotionSample = (raw: unknown): raw is EmotionSample => {
+  if (!raw || typeof raw !== 'object') return false;
+  const sample = raw as Record<string, unknown>;
+  return (
+    Object.prototype.hasOwnProperty.call(VA_MAP, sample.emotion as string) &&
+    Number.isFinite(sample.confidence) &&
+    Number.isFinite(sample.timestamp) &&
+    (sample.actionUnits === undefined || hasNumericValues(sample.actionUnits))
+  );
+};
 
 export const emptyEmotionAggregation = (enabled: boolean): EmotionAggregation => ({
   enabled,
@@ -117,7 +132,7 @@ export const emptyEmotionAggregation = (enabled: boolean): EmotionAggregation =>
   timeline: [],
 });
 
-const countEmotions = (samples: EmotionSample[]): Record<EkmanEmotion, number> => {
+export const countEmotions = (samples: EmotionSample[]): Record<EkmanEmotion, number> => {
   const counts = emptyDistribution();
   for (const sample of samples) counts[sample.emotion]++;
   return counts;
@@ -133,7 +148,7 @@ export const computeMeanIntensity = (samples: EmotionSample[]): Record<EkmanEmot
   return toPercentages(sums, samples.length);
 };
 
-const toPercentages = (counts: Record<EkmanEmotion, number>, total: number): Record<EkmanEmotion, number> => {
+export const toPercentages = (counts: Record<EkmanEmotion, number>, total: number): Record<EkmanEmotion, number> => {
   const distribution = emptyDistribution();
   for (const [emotion, count] of Object.entries(counts)) {
     distribution[emotion as EkmanEmotion] = Math.round((count / total) * 10000) / 100;
@@ -141,11 +156,11 @@ const toPercentages = (counts: Record<EkmanEmotion, number>, total: number): Rec
   return distribution;
 };
 
-const mostFrequent = (counts: Record<EkmanEmotion, number>): EkmanEmotion =>
+export const mostFrequent = (counts: Record<EkmanEmotion, number>): EkmanEmotion =>
   (Object.entries(counts) as [EkmanEmotion, number][])
     .reduce((best, [emotion, count]) => count > best[1] ? [emotion, count] : best, ['neutral' as EkmanEmotion, 0])[0];
 
-const buildTimeline = (samples: EmotionSample[]): Array<Required<Omit<EmotionSample, 'expressions'>>> => {
+export const buildTimeline = (samples: EmotionSample[]): Array<Required<Omit<EmotionSample, 'expressions'>>> => {
   const buckets = new Map<number, EmotionSample[]>();
   for (const sample of samples) {
     const key = Math.floor(sample.timestamp / TIMELINE_BUCKET_MS) * TIMELINE_BUCKET_MS;

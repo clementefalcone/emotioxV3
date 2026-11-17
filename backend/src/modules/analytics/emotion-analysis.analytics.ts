@@ -5,25 +5,18 @@
  */
 
 import pool from '../../config/database';
-import { computeMeanIntensity } from './emotion-metrics';
-
-type EkmanEmotion = 'joy' | 'sadness' | 'surprise' | 'anger' | 'disgust' | 'fear' | 'neutral';
-
-interface EmotionSample {
-    timestamp: number;
-    emotion: EkmanEmotion;
-    confidence: number;
-    actionUnits: Record<string, number>;
-}
-
-interface MicroExpression {
-    emotion: string;
-    durationMs: number;
-    startTimestamp: number;
-    endTimestamp: number;
-    peakConfidence: number;
-    category: 'brief' | 'micro';
-}
+import {
+    buildTimeline,
+    computeMeanIntensity,
+    countEmotions,
+    emptyDistribution,
+    isEmotionSample,
+    mostFrequent,
+    toPercentages,
+    type EkmanEmotion,
+    type EmotionSample,
+    type MicroExpression,
+} from './emotion-metrics';
 
 interface StimulusEmotionResult {
     stimulusIndex: number;
@@ -41,7 +34,14 @@ interface StimulusEmotionResult {
         microCount: number;
         byEmotion: Record<string, number>;
     };
-    timeline: EmotionSample[];
+    timeline: ReturnType<typeof buildTimeline>;
+}
+
+interface StimulusBucket {
+    url: string;
+    participants: Set<string>;
+    allSamples: EmotionSample[];
+    allMicros: MicroExpression[];
 }
 
 export interface EmotionAnalysisResults {
@@ -75,12 +75,7 @@ export async function getEmotionAnalysisResults(researchId: string): Promise<Emo
     const results: EmotionAnalysisResults[] = [];
 
     for (const [moduleId, { name, rows }] of moduleMap) {
-        const stimuliMap = new Map<number, {
-            url: string;
-            participants: Set<string>;
-            allSamples: EmotionSample[];
-            allMicros: MicroExpression[];
-        }>();
+        const stimuliMap = new Map<number, StimulusBucket>();
 
         for (const row of rows) {
             try {
@@ -111,110 +106,9 @@ export async function getEmotionAnalysisResults(researchId: string): Promise<Emo
             } catch { /* skip malformed */ }
         }
 
-        const stimuliResults: StimulusEmotionResult[] = [];
-
-        for (const [index, data] of Array.from(stimuliMap.entries()).sort((a, b) => a[0] - b[0])) {
-            const samples = data.allSamples;
-            const emptyDist = (): Record<EkmanEmotion, number> => ({ joy: 0, sadness: 0, surprise: 0, anger: 0, disgust: 0, fear: 0, neutral: 0 });
-
-            if (samples.length === 0) {
-                stimuliResults.push({
-                    stimulusIndex: index,
-                    stimulusUrl: data.url,
-                    participantCount: data.participants.size,
-                    totalSamples: 0,
-                    dominantEmotion: 'neutral',
-                    distribution: emptyDist(),
-                    meanIntensity: emptyDist(),
-                    avgConfidence: 0,
-                    avgActionUnits: {},
-                    microExpressions: { total: 0, briefCount: 0, microCount: 0, byEmotion: {} },
-                    timeline: [],
-                });
-                continue;
-            }
-
-            // Distribution
-            const counts = emptyDist();
-            let totalConf = 0;
-            const auSums: Record<string, number> = {};
-            let auCount = 0;
-
-            for (const s of samples) {
-                counts[s.emotion]++;
-                totalConf += s.confidence;
-                if (s.actionUnits) {
-                    for (const [k, v] of Object.entries(s.actionUnits)) {
-                        auSums[k] = (auSums[k] || 0) + v;
-                    }
-                    auCount++;
-                }
-            }
-
-            const total = samples.length;
-            const distribution = emptyDist();
-            for (const [e, c] of Object.entries(counts)) {
-                distribution[e as EkmanEmotion] = Math.round((c / total) * 10000) / 100;
-            }
-
-            const dominantEmotion = (Object.entries(counts) as [EkmanEmotion, number][])
-                .reduce((best, [e, c]) => c > best[1] ? [e, c] : best, ['neutral' as EkmanEmotion, 0])[0];
-
-            const avgAUs: Record<string, number> = {};
-            if (auCount > 0) {
-                for (const [k, v] of Object.entries(auSums)) {
-                    avgAUs[k] = Math.round((v / auCount) * 1000) / 1000;
-                }
-            }
-
-            // Timeline (1s buckets)
-            const bucketMs = 1000;
-            const buckets = new Map<number, EmotionSample[]>();
-            for (const s of samples) {
-                const key = Math.floor(s.timestamp / bucketMs) * bucketMs;
-                if (!buckets.has(key)) buckets.set(key, []);
-                buckets.get(key)!.push(s);
-            }
-
-            const timeline: EmotionSample[] = [];
-            for (const [ts, bucket] of Array.from(buckets.entries()).sort((a, b) => a[0] - b[0])) {
-                const bCounts: Record<string, number> = {};
-                for (const s of bucket) bCounts[s.emotion] = (bCounts[s.emotion] || 0) + 1;
-                const bDom = Object.entries(bCounts).sort((a, b) => b[1] - a[1])[0][0] as EkmanEmotion;
-                const bConf = bucket.reduce((sum, s) => sum + s.confidence, 0) / bucket.length;
-                const bAUs: Record<string, number> = {};
-                for (const s of bucket) {
-                    if (!s.actionUnits) continue;
-                    for (const [k, v] of Object.entries(s.actionUnits)) bAUs[k] = (bAUs[k] || 0) + v;
-                }
-                for (const k of Object.keys(bAUs)) bAUs[k] /= bucket.length;
-                timeline.push({ timestamp: ts, emotion: bDom, confidence: bConf, actionUnits: bAUs });
-            }
-
-            // Micro-expressions
-            const micros = data.allMicros;
-            const microByEmotion: Record<string, number> = {};
-            let briefCount = 0, microCount = 0;
-            for (const m of micros) {
-                microByEmotion[m.emotion] = (microByEmotion[m.emotion] || 0) + 1;
-                if (m.category === 'brief') briefCount++;
-                else microCount++;
-            }
-
-            stimuliResults.push({
-                stimulusIndex: index,
-                stimulusUrl: data.url,
-                participantCount: data.participants.size,
-                totalSamples: total,
-                dominantEmotion,
-                distribution,
-                meanIntensity: computeMeanIntensity(samples),
-                avgConfidence: Math.round((totalConf / total) * 1000) / 1000,
-                avgActionUnits: avgAUs,
-                microExpressions: { total: micros.length, briefCount, microCount, byEmotion: microByEmotion },
-                timeline,
-            });
-        }
+        const stimuliResults = Array.from(stimuliMap.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([index, bucket]) => summarizeStimulus(index, bucket));
 
         results.push({
             moduleId,
@@ -226,4 +120,57 @@ export async function getEmotionAnalysisResults(researchId: string): Promise<Emo
     }
 
     return results;
+}
+
+const roundTo3 = (value: number): number => Math.round(value * 1000) / 1000;
+
+const averageActionUnits = (samples: EmotionSample[]): Record<string, number> => {
+    const withUnits = samples.filter((sample) => sample.actionUnits);
+    const sums: Record<string, number> = {};
+    for (const sample of withUnits) {
+        for (const [unit, value] of Object.entries(sample.actionUnits ?? {})) sums[unit] = (sums[unit] || 0) + value;
+    }
+    return Object.fromEntries(Object.entries(sums).map(([unit, sum]) => [unit, roundTo3(sum / withUnits.length)]));
+};
+
+const summarizeMicroExpressions = (micros: MicroExpression[]): StimulusEmotionResult['microExpressions'] => {
+    const byEmotion: Record<string, number> = {};
+    for (const micro of micros) byEmotion[micro.emotion] = (byEmotion[micro.emotion] || 0) + 1;
+    const briefCount = micros.filter((micro) => micro.category === 'brief').length;
+    return { total: micros.length, briefCount, microCount: micros.length - briefCount, byEmotion };
+};
+
+function summarizeStimulus(stimulusIndex: number, bucket: StimulusBucket): StimulusEmotionResult {
+    const stimulusUrl = bucket.url;
+    const participantCount = bucket.participants.size;
+    const samples = bucket.allSamples.filter(isEmotionSample);
+    if (samples.length === 0) {
+        return {
+            stimulusIndex,
+            stimulusUrl,
+            participantCount,
+            totalSamples: 0,
+            dominantEmotion: 'neutral',
+            distribution: emptyDistribution(),
+            meanIntensity: emptyDistribution(),
+            avgConfidence: 0,
+            avgActionUnits: {},
+            microExpressions: { total: 0, briefCount: 0, microCount: 0, byEmotion: {} },
+            timeline: [],
+        };
+    }
+    const counts = countEmotions(samples);
+    return {
+        stimulusIndex,
+        stimulusUrl,
+        participantCount,
+        totalSamples: samples.length,
+        dominantEmotion: mostFrequent(counts),
+        distribution: toPercentages(counts, samples.length),
+        meanIntensity: computeMeanIntensity(samples),
+        avgConfidence: roundTo3(samples.reduce((sum, sample) => sum + sample.confidence, 0) / samples.length),
+        avgActionUnits: averageActionUnits(samples),
+        microExpressions: summarizeMicroExpressions(bucket.allMicros),
+        timeline: buildTimeline(samples),
+    };
 }

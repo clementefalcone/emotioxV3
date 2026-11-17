@@ -4,9 +4,7 @@
  */
 
 import pool from '../../config/database';
-import { aggregateEmotions, computeVA, detectMicroExpressions, type EkmanEmotion, type EmotionAggregation, type EmotionSample } from '../analytics/emotion-metrics';
-
-const ALL_EMOTIONS: EkmanEmotion[] = ['joy', 'sadness', 'surprise', 'anger', 'disgust', 'fear', 'neutral'];
+import { aggregateEmotions, computeVA, detectMicroExpressions, isEmotionSample, type EkmanEmotion, type EmotionAggregation, type EmotionSample } from '../analytics/emotion-metrics';
 
 export interface TrackingEmotionData {
     totalSessions: number;
@@ -21,34 +19,10 @@ export interface TrackingEmotionData {
     valenceArousal: Array<{ timestampS: number; valence: number; arousal: number }>;
 }
 
-/**
- * Samples come straight from a browser we do not control, so anything that is
- * not a known emotion with a usable confidence is dropped before it can reach
- * the reported figures. Counting an unrecognized label would inflate
- * totalSamples (pushing the distribution below 100%) and could even surface it
- * as the dominant emotion, which the distribution never lists.
- */
-function isValidSample(raw: unknown): raw is EmotionSample {
-    if (!raw || typeof raw !== 'object') return false;
-    const s = raw as Record<string, unknown>;
-    // Number.isFinite already rejects non-numbers, so no typeof check is needed.
-    return (
-        (ALL_EMOTIONS as string[]).includes(s.emotion as string) &&
-        Number.isFinite(s.confidence) &&
-        Number.isFinite(s.timestamp) &&
-        (s.actionUnits === undefined || hasNumericValues(s.actionUnits))
-    );
-}
-
-function hasNumericValues(value: unknown): boolean {
-    return !!value && typeof value === 'object' && !Array.isArray(value) &&
-        Object.values(value as Record<string, unknown>).every(Number.isFinite);
-}
-
 export function parseSessionSamples(raw: string | unknown[] | null): EmotionSample[] {
     try {
         const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        return Array.isArray(parsed) ? parsed.filter(isValidSample).sort((a, b) => a.timestamp - b.timestamp) : [];
+        return Array.isArray(parsed) ? parsed.filter(isEmotionSample).sort((a, b) => a.timestamp - b.timestamp) : [];
     } catch {
         return [];
     }
