@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { generateTrackingSnippet } from '../tracking-snippet';
+import { FACE_EMOTION_JS } from '../../emotion-api/face-emotion-js';
 import type { CameraFeatureMode } from '../tracking.service';
 import {
     estimateAttentionState,
@@ -82,10 +83,12 @@ describe('generateTrackingSnippet — JS validity', () => {
     it('loads face-api with the 68-landmark model the action units need', () => {
         const js = generateTrackingSnippet(defaultConfig);
         const loader = js.slice(js.indexOf('function loadFaceApi('), js.indexOf('function sampleEmotion('));
-        expect(loader).toContain('vladmandic/face-api@1.7.14');
-        expect(loader).toContain('faceapi.nets.tinyFaceDetector.loadFromUri(C.emoModelUrl)');
-        expect(loader).toContain('faceapi.nets.faceLandmark68Net.loadFromUri(C.emoModelUrl)');
-        expect(loader).toContain('faceapi.nets.faceExpressionNet.loadFromUri(C.emoModelUrl)');
+        expect(js).toContain(FACE_EMOTION_JS);
+        expect(loader).toContain('loadFaceApiModels(C.emoModelUrl)');
+        expect(FACE_EMOTION_JS).toContain('vladmandic/face-api@1.7.14');
+        expect(FACE_EMOTION_JS).toContain('faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl)');
+        expect(FACE_EMOTION_JS).toContain('faceapi.nets.faceLandmark68Net.loadFromUri(modelUrl)');
+        expect(FACE_EMOTION_JS).toContain('faceapi.nets.faceExpressionNet.loadFromUri(modelUrl)');
     });
 
     it('gaze endpoint URL is correct', () => {
@@ -414,7 +417,7 @@ interface FakeElement {
 
 function runCameraChoice({ stored = {}, captureGaze = true, captureEmotions = true }: { stored?: Record<string, string>; captureGaze?: boolean; captureEmotions?: boolean } = {}) {
     const js = generateTrackingSnippet({ ...defaultConfig, gazeMode: captureGaze ? 'optional' : 'off', emotionsMode: captureEmotions ? 'optional' : 'off' });
-    const source = js.slice(js.indexOf('var CAMERA_CHOICE_KEY='), js.indexOf('// FACS Action Units'));
+    const source = js.slice(js.indexOf('var CAMERA_CHOICE_KEY='), js.indexOf('var AU_BASELINE_SAMPLES='));
     const storage: Record<string, string> = { ...stored };
     const attached = new Map<string, FakeElement>();
     const createElement = (): FakeElement => {
@@ -525,7 +528,8 @@ describe('generateTrackingSnippet — camera only when the visitor turns it on',
 describe('generateTrackingSnippet — emotions on devices without WebGL', () => {
     it('points the wasm backend at its own TensorFlow version and waits for it before loading models', async () => {
         const js = generateTrackingSnippet(defaultConfig);
-        const source = js.slice(js.indexOf('function loadFaceApi('), js.indexOf('function sampleEmotion('));
+        const source = FACE_EMOTION_JS.slice(FACE_EMOTION_JS.indexOf('function loadFaceApiModels('), FACE_EMOTION_JS.indexOf('function detectFaceEmotion(')) +
+            js.slice(js.indexOf('function loadFaceApi('), js.indexOf('function sampleEmotion('));
         const steps: string[] = [];
         let finishReady: () => void = () => undefined;
         const net = { loadFromUri: vi.fn(async () => { steps.push('load'); }) };
@@ -574,7 +578,8 @@ describe('generateTrackingSnippet — emotion sampling like the Eye Tracking mod
     it('waits for the running detection instead of piling up detections on slow devices', async () => {
         const js = generateTrackingSnippet(defaultConfig);
         const source = js.slice(js.indexOf('function captureElapsedMs(){'), js.indexOf('function startSampling(){')) +
-            js.slice(js.indexOf('function sampleEmotion(){'), js.indexOf('function sampleGaze(){'));
+            js.slice(js.indexOf('function sampleEmotion(){'), js.indexOf('function sampleGaze(){')) +
+            FACE_EMOTION_JS.slice(FACE_EMOTION_JS.indexOf('function detectFaceEmotion('));
         let finishDetection: (detection: null) => void = () => undefined;
         const detectSingleFace = vi.fn(() => {
             const pending = new Promise<null>((resolve) => { finishDetection = resolve; });
@@ -680,7 +685,7 @@ describe('generateTrackingSnippet — one shared camera', () => {
         const js = generateTrackingSnippet({ ...defaultConfig, emotionsMode: 'optional' });
         expect(js).toContain('sc.onerror=function(){isEyeFlowOpen=false;reportCaptureError("mediapipe-failed");};');
         expect(js).toContain('function(){reportModelFailure(done);});');
-        expect(js).toContain('sc.onerror=function(){reportModelFailure(done);};');
+        expect(FACE_EMOTION_JS).toContain('sc.onerror=reject;');
     });
 
     it('does not report face-api failures caused by leaving the page while models load', () => {
@@ -763,7 +768,8 @@ describe('generateTrackingSnippet — emotion timestamps across tab switches', (
     const runSampleEmotion = async ({ activeMsBeforeHide, msSinceResume }: { activeMsBeforeHide: number; msSinceResume: number }) => {
         const js = generateTrackingSnippet(defaultConfig);
         const source = js.slice(js.indexOf('function captureElapsedMs(){'), js.indexOf('function startSampling(){')) +
-            js.slice(js.indexOf('function sampleEmotion(){'), js.indexOf('function sampleGaze(){'));
+            js.slice(js.indexOf('function sampleEmotion(){'), js.indexOf('function sampleGaze(){')) +
+            FACE_EMOTION_JS.slice(FACE_EMOTION_JS.indexOf('function detectFaceEmotion('));
         const detection = { expressions: { happy: 0.9 } };
         const faceapi = {
             TinyFaceDetectorOptions: function TinyFaceDetectorOptions() { return {}; },
