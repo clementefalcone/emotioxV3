@@ -2,6 +2,7 @@ import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { success, error } from '../../utils/response';
 import { isAuthError, requireAuth } from '../../utils/auth';
 import * as enterprisesService from './enterprises.service';
+import * as apiKeysService from '../api-keys/api-keys.service';
 import * as authService from '../auth/auth.service';
 import * as researchService from '../research';
 import { getRequestOrigin } from '../../utils/request';
@@ -51,6 +52,11 @@ export const handleEnterprisesRoutes = async (event: APIGatewayProxyEvent): Prom
             return success({ researches }, 200, undefined, origin);
         }
 
+        const apiKeysMatch = path.match(/^\/enterprises\/([^/]+)\/api-keys(?:\/([^/]+))?$/);
+        if (apiKeysMatch) {
+            return await handleApiKeyRoutes(event, { enterpriseId: apiKeysMatch[1], apiKeyId: apiKeysMatch[2], user, origin });
+        }
+
         // GET /enterprises/:id
         const getMatch = path.match(/^\/enterprises\/([^\/]+)$/);
         if (getMatch && httpMethod === 'GET') {
@@ -95,5 +101,54 @@ export const handleEnterprisesRoutes = async (event: APIGatewayProxyEvent): Prom
 
         return error(errorMessage || 'Internal server error', 500, undefined, origin);
     }
+};
+
+const API_KEY_NAME_MAX_LENGTH = 100;
+
+interface ApiKeyRouteContext {
+    enterpriseId: string;
+    apiKeyId?: string;
+    user: { id: string; role: string };
+    origin: string | null;
+}
+
+const handleApiKeyRoutes = async (
+    event: APIGatewayProxyEvent,
+    { enterpriseId, apiKeyId, user, origin }: ApiKeyRouteContext,
+): Promise<APIGatewayProxyResult> => {
+    const denied = denyUnlessAdmin(user, event, origin);
+    if (denied) return denied;
+
+    try {
+        await enterprisesService.getById(enterpriseId);
+    } catch (err: unknown) {
+        if (err instanceof Error && err.message === 'Enterprise not found') {
+            return error(`Enterprise ${enterpriseId} not found`, 404, undefined, origin);
+        }
+        throw err;
+    }
+
+    if (!apiKeyId && event.httpMethod === 'GET') {
+        return success({ apiKeys: await apiKeysService.listApiKeys(enterpriseId) }, 200, undefined, origin);
+    }
+
+    if (!apiKeyId && event.httpMethod === 'POST') {
+        const { name } = JSON.parse(event.body || '{}') as { name?: unknown };
+        const trimmedName = typeof name === 'string' ? name.trim() : '';
+        if (!trimmedName || trimmedName.length > API_KEY_NAME_MAX_LENGTH) {
+            return error(`Field "name" is required, max ${API_KEY_NAME_MAX_LENGTH} characters`, 400, undefined, origin);
+        }
+        console.info(JSON.stringify({ event: 'api_key_created', enterpriseId, userId: user.id }));
+        return success(await apiKeysService.createApiKey(enterpriseId, trimmedName, user.id), 201, undefined, origin);
+    }
+
+    if (apiKeyId && event.httpMethod === 'DELETE') {
+        const isRevoked = await apiKeysService.revokeApiKey(enterpriseId, apiKeyId);
+        if (!isRevoked) return error(`Active API key ${apiKeyId} not found for enterprise ${enterpriseId}`, 404, undefined, origin);
+        console.info(JSON.stringify({ event: 'api_key_revoked', enterpriseId, apiKeyId, userId: user.id }));
+        return success({ revoked: true }, 200, undefined, origin);
+    }
+
+    return error('Route not found', 404, undefined, origin);
 };
 
