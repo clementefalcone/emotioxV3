@@ -2,6 +2,7 @@ import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { API_V1_CORS_HEADERS } from '../../api-v1-middleware';
 import { isAuthError } from '../../utils/auth';
 import { requireApiKey } from '../api-keys/api-keys.service';
+import { generateEmotionSdk } from './emotion-sdk';
 import {
     buildTimeline,
     computeMeanIntensity,
@@ -54,7 +55,18 @@ export const analyzeEmotionSamples = (samples: EmotionSample[]) => {
     };
 };
 
+const serveSdk = (): APIGatewayProxyResult => ({
+    statusCode: 200,
+    headers: {
+        ...API_V1_CORS_HEADERS,
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+    },
+    body: generateEmotionSdk({ apiBaseUrl: process.env.API_BASE_URL || 'https://emotio.cx/api', maxSamples: MAX_SAMPLES_PER_REQUEST }),
+});
+
 export const handleEmotionApiRoutes = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
+    if (event.path === '/v1/sdk/emotions.js' && event.httpMethod === 'GET') return serveSdk();
     if (event.path !== '/v1/emotions/analyze' || event.httpMethod !== 'POST') {
         return respond(404, { message: `Route ${event.httpMethod} ${event.path} not found` });
     }

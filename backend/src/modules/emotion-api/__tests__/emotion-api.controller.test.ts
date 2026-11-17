@@ -22,6 +22,17 @@ beforeEach(() => {
     vi.mocked(requireApiKey).mockResolvedValue({ apiKeyId: 'k1', enterpriseId: 'e1' });
 });
 
+describe('GET /v1/sdk/emotions.js', () => {
+    it('serves the SDK as cacheable JavaScript without an API key', async () => {
+        const response = await handleEmotionApiRoutes({ httpMethod: 'GET', path: '/v1/sdk/emotions.js', headers: {}, body: null } as unknown as APIGatewayProxyEvent);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.headers?.['Content-Type']).toBe('application/javascript; charset=utf-8');
+        expect(response.body).toContain('window.EmotioX=');
+        expect(requireApiKey).not.toHaveBeenCalled();
+    });
+});
+
 describe('POST /v1/emotions/analyze', () => {
     it('rejects a request without a valid API key with 401', async () => {
         vi.mocked(requireApiKey).mockRejectedValue(new AuthError('Missing x-api-key header', 'NO_TOKEN'));

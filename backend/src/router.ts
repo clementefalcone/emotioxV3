@@ -85,7 +85,7 @@ export const route = async (event: APIGatewayProxyEvent): Promise<APIGatewayProx
             return await handleAuthRoutes(normalizedEvent);
         }
 
-        if (path.startsWith('/v1/emotions')) {
+        if (path.startsWith('/v1/')) {
             const { handleEmotionApiRoutes } = await import('./modules/emotion-api/emotion-api.controller');
             return await handleEmotionApiRoutes(normalizedEvent);
         }
