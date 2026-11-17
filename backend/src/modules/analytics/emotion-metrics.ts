@@ -117,7 +117,8 @@ export const isEmotionSample = (raw: unknown): raw is EmotionSample => {
     Object.prototype.hasOwnProperty.call(VA_MAP, sample.emotion as string) &&
     Number.isFinite(sample.confidence) &&
     Number.isFinite(sample.timestamp) &&
-    (sample.actionUnits === undefined || hasNumericValues(sample.actionUnits))
+    (sample.actionUnits === undefined || hasNumericValues(sample.actionUnits)) &&
+    (sample.expressions === undefined || hasNumericValues(sample.expressions))
   );
 };
 

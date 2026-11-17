@@ -18,6 +18,7 @@ const { monitorSSEService } = require('./dist/modules/monitor/monitor-sse.servic
 const { readAccessTokenCookie, verifyToken } = require('./dist/utils/auth.local');
 const { attachSSE, detachSSE, getJob } = require('./dist/modules/attention-prediction/video-prediction-jobs');
 const { publicRateLimit } = require('./dist/public-rate-limit');
+const { API_V1_PATHS, apiV1Cors, apiV1RateLimit } = require('./dist/api-v1-middleware');
 
 const app = express();
 
@@ -55,6 +56,8 @@ app.use((req, res, next) => {
     next();
 });
 
+app.use(API_V1_PATHS, apiV1Cors);
+
 app.use(cors({
     origin: function (origin, callback, req) {
         // Allow requests with no origin (like mobile apps, curl, Postman)
@@ -82,6 +85,7 @@ app.use(cors({
 }));
 
 app.use(['/api/public', '/public'], publicRateLimit);
+app.use(API_V1_PATHS, apiV1RateLimit);
 app.use(express.json({ limit: '10mb' }));
 
 app.options('/api/monitor/events/:researchId', (req, res) => {

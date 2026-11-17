@@ -22,6 +22,7 @@ import { monitorSSEService } from './modules/monitor/monitor-sse.service';
 import { readAccessTokenCookie, verifyToken } from './utils/auth.local';
 import { attachSSE, detachSSE, getJob } from './modules/attention-prediction/video-prediction-jobs';
 import { publicRateLimit } from './public-rate-limit';
+import { API_V1_PATHS, apiV1Cors, apiV1RateLimit } from './api-v1-middleware';
 import type { APIGatewayProxyEvent } from 'aws-lambda';
 
 const app = express();
@@ -45,6 +46,8 @@ const allowedOrigins = [
     process.env.RESEARCH_FRONTEND_URL,
     process.env.PARTICIPANT_FRONTEND_URL,
 ].filter(Boolean) as string[];
+
+app.use(API_V1_PATHS, apiV1Cors);
 
 app.use(cors({
     origin: function (origin, callback) {
@@ -88,6 +91,7 @@ app.options('/api/monitor/events/:researchId', (req: Request, res: Response) => 
 });
 
 app.use(['/api/public', '/public'], publicRateLimit);
+app.use(API_V1_PATHS, apiV1RateLimit);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.text({ type: 'text/plain', limit: '1mb' }));
 
