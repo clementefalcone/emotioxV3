@@ -5,7 +5,27 @@
 
 ---
 
-## Última actualización: 2026-10-26 (sesión 52)
+## Última actualización: 2026-11-17 (sesión 53)
+
+---
+
+## Sesión 53: 17 de noviembre de 2026 — Emotion API + SDK (v0.99.78)
+
+### Qué se hizo
+- Revisión del backend: la inferencia facial corre en el navegador (face-api); el backend solo agregaba muestras. Se eligió **SDK JS + API de agregación stateless + API keys por enterprise + script CDN**.
+- Paso 1: `emotion-metrics.ts` como motor único (Emotion Analysis dejó de duplicarlo; etiquetas desconocidas ya no descuadran totales).
+- Paso 2: tabla `api_keys` (migración 038, aplicada en prod) y rutas admin bajo `/enterprises/:id/api-keys`.
+- Paso 3: `POST /v1/emotions/analyze` con CORS abierto y 120 req/min por llave.
+- Paso 4: `GET /v1/sdk/emotions.js` (`EmotioX.start/stop`), captura compartida con el snippet de tracking (`face-emotion-js.ts`).
+- Backend desplegado y verificado en vivo. 6 commits (`069bf0e` → `1f44fa3`).
+
+### Decisiones
+- Stateless: la API no guarda muestras (sin biometría almacenada ni retención que gestionar).
+- Llaves de enterprise gestionadas por el admin global (en prod `users` no tiene `enterprise_id`).
+- Micro-expresiones: en la API siempre se calculan en el servidor; en Eye Tracking / Emotion Analysis se mantienen las del cliente para no cambiar resultados históricos.
+
+### Pendiente
+- Prueba end-to-end con llave real, UI de llaves, revisión legal de pesos FaceExpressionNet, consentimiento del visitante a cargo del cliente. Detalle en `docs/emotion-api.md`.
 
 ---
 

@@ -1,3 +1,21 @@
+## v0.99.78 — Emotion API + SDK for external clients (2026-11-17)
+
+Expose the emotion engine as a service: browser SDK + stateless API with enterprise API keys. Reference: `docs/emotion-api.md`.
+
+### refactor(analytics): unify emotion aggregation engine
+- **Why.** `emotion-analysis.analytics.ts` reimplemented distribution, dominant emotion and timeline instead of using `emotion-metrics.ts`; two engines could drift.
+- **Change.** `emotion-metrics.ts` is the single engine and owns `isEmotionSample` (moved from tracking). Emotion Analysis results now drop samples with unknown labels (they skewed totals); micro-expressions there still come from the client to keep historical results.
+
+### feat(api-keys): add enterprise API keys
+- **Change.** Migration `038_api_keys.sql` (applied in prod). Keys `emx_` + 32 random bytes, stored as sha256, shown once, revoked not deleted. `requireApiKey` reads `X-Api-Key`. Admin-only routes `GET/POST /enterprises/:id/api-keys`, `DELETE /enterprises/:id/api-keys/:keyId`. Global admin manages them because users do not belong to enterprises.
+
+### feat(emotion-api): add stateless analyze endpoint
+- **Change.** `POST /v1/emotions/analyze`: samples in, distribution, mean intensity, valence/arousal, server-detected micro-expressions and timeline out. Nothing persisted. 400 names the invalid sample; max 10,000 samples. `/v1/*` gets open CORS and 120 req/min per key (`api-v1-middleware.ts`, both cPanel entries). `isEmotionSample` also rejects non-numeric `expressions`, which corrupted mean intensity.
+
+### refactor(tracking) + feat(emotion-sdk): browser SDK
+- **Change.** Face-api loading, action units and sample format extracted from the tracking snippet into `face-emotion-js.ts`; the snippet and the new SDK share it. `GET /v1/sdk/emotions.js` serves `EmotioX.start({apiKey, video?})` / `EmotioX.stop()`. Capture stays in the visitor's browser; no images reach the server.
+- **Check.** Backend 762 → 784 pass / 0 fail. Live: health 200, `/v1` preflight 204 with `*`, 401 without/with fake key, SDK 200 JS, models 200, real tracking snippet valid and using the shared fragment. Not yet tested end-to-end with a real key.
+
 ## v0.99.77 — Eye Tracking: emotion avatars, EmScore fix, FMCG names (2026-11-13)
 
 Feedback PDF "Emotio - Eye Tracking", pages 4–7.

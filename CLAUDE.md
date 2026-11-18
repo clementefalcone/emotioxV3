@@ -137,6 +137,7 @@ cd participant-frontend && npm install && npm run dev # Vite -> localhost:5174
 - **Video AI analysis (v0.85.1)**: Video stimuli now support AI analysis. Backend extracts midpoint frame via ffmpeg (`extractVideoFrame`) before sending to Gemini/OpenAI. Frontend gates (`canRunAnalysisGate`, `hasHeatmap`) accept `heatmapVideoUrl` as valid heatmap for DINO videos. 14 tests.
 - **Video per-frame render (v0.85.2→v0.85.3)**: `VIDEO_SAMPLE_INTERVAL` env var controls DINO keyframe spacing. `0.0` = every frame (fluid). `VIDEO_MAX_DIM` controls downscale limit. Both local and cPanel now use `0.0` (frame-by-frame). cPanel uses `VIDEO_MAX_DIM=480` to stay within LVE limits. `isLegacyAttentionStimulus` fixed for DINO video with AI analysis.
 - **Eye Tracking V2 zone pipeline (v0.86.0)**: Zone-based attention analysis replacing coordinate-centric approach. Pipeline: `ZoneRegistry` → `ZoneClassifier` (Gaussian probabilistic) → `HysteresisEngine` (temporal stability) → `ZoneEventEmitter` (semantic events). Feature flag `EYE_TRACKING_V2_ENABLED = false` in `v2ResponseBuilder.ts`. V2 response: `zoneEvents[]` + `zoneMetrics{}` + backward-compat `fixations[]`/`zoneMass{}`. `DeviceProfile` tunes radius/hysteresis per device. `CalibrationStore` persists to localStorage (30min TTL). Backend `eye-tracking-v2.analytics.ts` dual-reads V1/V2. Test page: `/test/eye-tracking-v2`. 469 tests.
+- **Emotion API + SDK (v0.99.78)**: `POST /v1/emotions/analyze` (stateless, `X-Api-Key`, max 10k samples, 120 req/min/key) + `GET /v1/sdk/emotions.js` (`EmotioX.start({apiKey, video?})` / `stop()`). Inference stays in the browser; `emotion-metrics.ts` is the only aggregation engine. Enterprise keys in `api_keys` (sha256, migration 038), admin routes `/enterprises/:id/api-keys`. Face capture JS shared with tracking snippet via `face-emotion-js.ts`. `/v1/*` open CORS via `api-v1-middleware.ts`. See `docs/emotion-api.md`.
 
 > **Feature-specific conventions** (IAT, Website Tracking, Attention Prediction, Eye Tracking, Results, Insights): see [.agent/CONVENTIONS_FEATURES.md](.agent/CONVENTIONS_FEATURES.md)
 
@@ -157,6 +158,9 @@ cd participant-frontend && npm install && npm run dev # Vite -> localhost:5174
 - `backend/src/modules/tracking/tracking.controller.ts` — Website Tracking public + auth endpoints
 - `backend/src/modules/tracking/tracking.service.ts` — sessions, events batch insert, heatmap aggregation
 - `backend/src/modules/tracking/tracking-snippet.ts` — injectable JS generator
+- `backend/src/modules/analytics/emotion-metrics.ts` — single emotion aggregation engine (distribution, V/A, micro-expressions, sample validation)
+- `backend/src/modules/emotion-api/` — public Emotion API, browser SDK, shared face capture JS
+- `backend/src/modules/api-keys/api-keys.service.ts` — enterprise API keys (`requireApiKey`)
 - `backend/src/modules/research/research-in-progress.service.ts` — progreso participantes
 
 ### Research Frontend

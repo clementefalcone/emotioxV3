@@ -1,6 +1,30 @@
 # HANDOFF — EmotioX V3
 
-Actualizado: 2026-11-14 · Producción = `main` (último commit desplegado `d3fe433`).
+Actualizado: 2026-11-18 · Producción = `main`. Backend desplegado en `1f44fa3` (2026-11-17); frontends sin cambios en esta sesión.
+
+## Sesión 2026-11-17 — Emotion API + SDK (v0.99.78)
+
+Objetivo: exponer el motor de análisis de emociones como servicio para webs de clientes. Referencia completa: `docs/emotion-api.md`.
+
+Hecho, desplegado (backend) y verificado en vivo (commits `069bf0e` → `1f44fa3`):
+- **Motor único:** `backend/src/modules/analytics/emotion-metrics.ts`. Emotion Analysis ya no duplica la agregación.
+- **API keys por enterprise:** tabla `api_keys` (migración `038`, **aplicada en prod**, vacía). Rutas solo admin: `GET/POST /enterprises/:id/api-keys` y `DELETE .../:keyId`.
+- **Endpoint:** `POST /api/v1/emotions/analyze` con `X-Api-Key`. Es stateless, acepta hasta 10.000 muestras y 120 req/min por llave.
+- **SDK:** `GET /api/v1/sdk/emotions.js`, con `EmotioX.start({apiKey, video?})` y `EmotioX.stop()`. La inferencia corre en el navegador del visitante. Comparte código con el snippet de tracking (`face-emotion-js.ts`).
+- **Pruebas en vivo:** health 200; preflight `/v1` 204 con `*`; 401 sin llave y con llave falsa; SDK 200; modelos 200; snippet real de tracking válido.
+- **Tests backend:** 762 → 784, 0 fallos.
+
+Falta (siguiente sesión):
+1. **Prueba end-to-end con una llave real.** Hay que crear una llave para alguna de las 23 enterprises: el usuario con su sesión de admin, o Claude por SQL con autorización (escribe en prod). Después, cargar el SDK desde una página externa, hacer `start`/`stop` y revocar la llave.
+2. **UI de admin en research-frontend** para crear, listar y revocar llaves. La llave en texto plano se muestra una sola vez.
+3. **Revisión legal** de los pesos de FaceExpressionNet. El código es MIT, pero el dataset de entrenamiento no está documentado.
+4. **Consentimiento del visitante:** hoy queda a cargo del cliente. Definir si va en contrato o en documentación pública.
+
+Preguntas abiertas:
+- ¿Quién crea la primera llave de prueba y para qué enterprise?
+- ¿Hace falta restringir llaves por dominio (como `allowedDomains` en tracking)? La llave es visible en el navegador del cliente; hoy la protegen el rate limit y la revocación.
+
+Working tree: `docs/prowash.jpeg` borrado y PNG de emociones en `docs/` siguen sin tocar (son del usuario).
 
 ## Sesión 2026-11-14 — feedback UserEmotion "Emotio - Eye Tracking.pdf" + capturas del Desktop
 
