@@ -1,11 +1,15 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { PanelRightOpen, PanelRightClose, Sparkles, Settings2, RotateCw } from 'lucide-react';
 import { Drawer } from '../ui/Drawer';
 import { type Research, researchService } from '../../services/research.service';
 import { researchKeys } from '../../hooks/useResearchQuery';
 import { FileUploadAdvanced, type UploadedFile } from '../ui/FileUploadAdvanced';
 import { AttentionPredictionCard } from './AttentionPredictionCard';
+import { LocalVideoAttentionCard, type LocalVideoAttentionMeta } from './LocalVideoAttentionCard';
+import { rememberLocalVideo } from '../../utils/localVideoRegistry';
+import { LocalVideoPicker } from './LocalVideoPicker';
 import { Save, Trash2 } from 'lucide-react';
 import { AiAnalysisPanel } from './AiAnalysisPanel';
 import { mediaService, resolveMediaUrl } from '../../services/media.service';
@@ -79,6 +83,9 @@ interface StimulusItem {
     heatmapVideoPath?: string;
     /** Per-frame grid cell metadata from DINO render */
     gridMetadata?: Array<{ timestamp: number; cells: Array<{ label: string; percentage: number }> }>;
+    isLocalVideo?: boolean;
+    attentionGridUrl?: string;
+    attentionGridMeta?: LocalVideoAttentionMeta;
 }
 
 interface AttentionPredictionViewProps {
@@ -93,6 +100,7 @@ const DEFAULT_ATTENTION_PROMPT = DEFAULT_ATTENTION_CRITERIA;
  */
 export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredictionViewProps) => {
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
     const [isUploading, setIsUploading] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
     const [isPredicting, setIsPredicting] = useState(false);
@@ -500,6 +508,14 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
         // Researcher defines AOIs → sets criteria → triggers predict manually.
     }, [stimuli, persistStimuli]);
 
+    const handleAddLocalVideo = useCallback(async (file: File) => {
+        const mediaId = crypto.randomUUID();
+        rememberLocalVideo(mediaId, file);
+        await persistStimuli([...stimuli, { url: '', mediaId, name: file.name, isVideo: true, isLocalVideo: true }]);
+        setShowUploadModal(false);
+        navigate(`/research/${research.id}/builder/stimulus/${mediaId}`);
+    }, [stimuli, persistStimuli, navigate, research.id]);
+
     const handleDelete = useCallback(async (mediaId: string) => {
         setIsDeletingId(mediaId);
         try {
@@ -510,7 +526,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
         }
     }, [stimuli, persistStimuli]);
 
-    const showAiPanel = Boolean(activeStimulus);
+    const showAiPanel = Boolean(activeStimulus) && !activeStimulus?.isLocalVideo;
     const isNewStimulus = activeStimulus
         ? isNewAttentionStimulus(activeStimulus.processedAt, hasAnalysis)
         : false;
@@ -692,7 +708,19 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                     </div>
                 </Drawer>
 
-                {activeStimulus ? (
+                {activeStimulus?.isLocalVideo ? (
+                    <LocalVideoAttentionCard
+                        key={activeStimulus.mediaId}
+                        researchId={research.id}
+                        mediaId={activeStimulus.mediaId}
+                        name={activeStimulus.name}
+                        attentionGridUrl={activeStimulus.attentionGridUrl}
+                        attentionGridMeta={activeStimulus.attentionGridMeta}
+                        isDeleting={isDeletingId === activeStimulus.mediaId}
+                        onDelete={() => void handleDelete(activeStimulus.mediaId)}
+                        onGridStored={() => void queryClient.invalidateQueries({ queryKey: researchKeys.detail(research.id) })}
+                    />
+                ) : activeStimulus ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                         {(needsHeatmapRegeneration || isLegacyStimulus) && (
                             <div className="mb-4 flex shrink-0 flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -801,6 +829,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                             onUploadError={() => setIsUploading(false)}
                             disabled={isUploading || isProcessing}
                         />
+                        <LocalVideoPicker onSelect={(file) => void handleAddLocalVideo(file)} disabled={isUploading || isProcessing} />
                     </div>
                 )}
 
@@ -832,6 +861,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                                 onUploadError={() => setIsUploading(false)}
                                 disabled={isUploading || isProcessing}
                             />
+                            <LocalVideoPicker onSelect={(file) => void handleAddLocalVideo(file)} disabled={isUploading || isProcessing} />
                         </div>
                     </div>
                 )}

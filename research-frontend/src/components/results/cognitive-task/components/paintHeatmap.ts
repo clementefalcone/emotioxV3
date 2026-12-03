@@ -90,14 +90,14 @@ export const resolveEdgeFade = (distanceToEdge: number, marginCells: number): nu
     return fade * fade * (3 - 2 * fade);
 };
 
-const buildGazePalette = (): Uint8ClampedArray => {
+export const buildHeatmapPalette = (profile: HeatmapVisualProfile): Uint8ClampedArray => {
     const paletteCanvas = document.createElement('canvas');
     paletteCanvas.width = 256;
     paletteCanvas.height = 1;
     const paletteCtx = paletteCanvas.getContext('2d');
     if (!paletteCtx) return new Uint8ClampedArray(256 * 4);
     const gradient = paletteCtx.createLinearGradient(0, 0, 256, 0);
-    for (const [stop, color] of Object.entries(HEATMAP_GRADIENTS.gaze)) gradient.addColorStop(Number(stop), color);
+    for (const [stop, color] of Object.entries(HEATMAP_GRADIENTS[profile])) gradient.addColorStop(Number(stop), color);
     paletteCtx.fillStyle = gradient;
     paletteCtx.fillRect(0, 0, 256, 1);
     return paletteCtx.getImageData(0, 0, 256, 1).data;
@@ -142,7 +142,7 @@ export const drawGazeHeat = (
     const peak = Math.max(referencePeak ?? 0, framePeak);
     if (peak <= 0) return;
     const gamma = 1.4 - exposure / 100;
-    const palette = buildGazePalette();
+    const palette = buildHeatmapPalette('gaze');
     const grid = new ImageData(cols, rows);
     density.forEach((cell, index) => {
         const col = index % cols;

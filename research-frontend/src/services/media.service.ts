@@ -2,6 +2,7 @@ import apiClient from './api/client';
 import type { ApiErrorResponse } from './api/types';
 import { configService } from './api/config.service';
 import type { AiAnalysisResult } from '../types/aiAnalysis.types';
+import type { AttentionGrid } from '../utils/videoAttentionGrid';
 
 /**
  * Resolves a relative media URL against the backend origin.
@@ -280,6 +281,22 @@ class MediaService {
             throw new Error('Analysis timed out');
         } catch (error: unknown) {
             throw this.handleError(error, 'Failed to run AI attention analysis');
+        }
+    }
+
+    async uploadVideoAttentionGrid(
+        researchId: string,
+        mediaId: string,
+        grid: AttentionGrid,
+    ): Promise<{ attentionGridUrl: string; attentionGridMeta: { durationS: number; intervalS: number; frameCount: number } }> {
+        try {
+            return await apiClient.post(
+                `/attention-prediction/research/${researchId}/video-attention/${mediaId}`,
+                grid,
+                { timeout: 120000 },
+            );
+        } catch (error: unknown) {
+            throw this.handleError(error, `Failed to upload attention grid for stimulus ${mediaId}`);
         }
     }
 
