@@ -8,7 +8,7 @@ self.addEventListener('activate', (e) => {
     e.waitUntil(
         caches.keys().then((keys) =>
             Promise.all(
-                keys.filter((k) => k !== CACHE_NAME && k !== RUNTIME_CACHE)
+                keys.filter((k) => (k.startsWith('app-shell-') || k.startsWith('runtime-')) && k !== CACHE_NAME && k !== RUNTIME_CACHE)
                     .map((k) => caches.delete(k))
             )
         )
