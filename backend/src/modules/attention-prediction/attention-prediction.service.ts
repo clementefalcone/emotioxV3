@@ -711,13 +711,15 @@ export const predictAttentionRaw = async (
  * ~3x faster than predictAttentionRaw. Designed for video frames where
  * temporal averaging across many frames replaces spatial augmentation.
  */
-const SALIENCY_API_URL = process.env.SALIENCY_API_URL || 'https://emotiox-saliency.fly.dev/predict';
-const SALIENCY_API_SECRET = process.env.SALIENCY_API_SECRET || 'emotiox-saliency-2026';
 const PREDICT_TIMEOUT_MS = parseInt(process.env.PREDICT_TIMEOUT_MS || '120000', 10);
 
 export const predictAttentionFast = async (
     imagePath: string
 ): Promise<{ map: Float32Array; width: number; height: number }> => {
+    const { SALIENCY_API_URL, SALIENCY_API_SECRET } = process.env;
+    if (!SALIENCY_API_URL || !SALIENCY_API_SECRET) {
+        throw new Error('SALIENCY_API_URL and SALIENCY_API_SECRET must be set in backend .env');
+    }
     if (!fs.existsSync(imagePath)) {
         throw new Error(`Image not found: ${imagePath}`);
     }

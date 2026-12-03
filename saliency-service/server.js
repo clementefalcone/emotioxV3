@@ -6,7 +6,8 @@ const path = require('path');
 const fs = require('fs');
 
 const PORT = process.env.PORT || 8080;
-const SECRET = process.env.SALIENCY_SECRET || 'emotiox-saliency-2026';
+const SECRET = process.env.SALIENCY_SECRET;
+if (!SECRET) throw new Error('SALIENCY_SECRET must be set');
 const MODEL_FILE = process.env.SALIENCY_MODEL || 'transalnet_res.onnx';
 const MODEL_WIDTH = parseInt(process.env.SALIENCY_WIDTH || '384', 10);
 const MODEL_HEIGHT = parseInt(process.env.SALIENCY_HEIGHT || '288', 10);
