@@ -19,13 +19,14 @@ export const COLD_MAP_GRADIENT: Record<number, string> = {
 
 /**
  * Builds simpleheat points with inverted saliency (cold = ignored zones).
+ * Every grid cell is emitted, so zones without any saliency point read as fully cold.
  * @param points - Hotspot centroids from prediction
  * @param w - Canvas width
  * @param h - Canvas height
  * @param threshold - Minimum cold weight on 0-100 scale
- * @returns Points for simpleheat and the peak saliency value
+ * @returns Points for simpleheat
  */
-function buildInvertedColdPoints(
+export function buildInvertedColdPoints(
     points: SpotlightHeatmapPoint[],
     w: number,
     h: number,
@@ -37,54 +38,29 @@ function buildInvertedColdPoints(
 
     const maxVal = Math.max(...points.map((point) => point.value ?? 1), 0.01);
     const minCold = threshold / 100;
-    const isDense = points.length > 100 && points.some((point) => point.value != null && point.value < 1);
+    const gridCols = 32;
+    const gridRows = Math.max(1, Math.round(gridCols * (h / w)));
+    const cellW = w / gridCols;
+    const cellH = h / gridRows;
+    const cellPeaks = new Float32Array(gridCols * gridRows);
 
-    if (isDense) {
-        const gridCols = 32;
-        const gridRows = Math.round(gridCols * (h / w));
-        const cellW = w / gridCols;
-        const cellH = h / gridRows;
-        const grid = new Map<string, { sumX: number; sumY: number; sumVal: number; maxVal: number }>();
-
-        for (const point of points) {
-            const { px, py, val } = heatmapPointToPixel(point, w, h);
-            const col = Math.min(gridCols - 1, Math.floor(px / cellW));
-            const row = Math.min(gridRows - 1, Math.floor(py / cellH));
-            const key = `${col},${row}`;
-            const cell = grid.get(key);
-            if (cell) {
-                cell.sumX += px * val;
-                cell.sumY += py * val;
-                cell.sumVal += val;
-                cell.maxVal = Math.max(cell.maxVal, val);
-            } else {
-                grid.set(key, { sumX: px * val, sumY: py * val, sumVal: val, maxVal: val });
-            }
-        }
-
-        const heatPoints: HeatPoint[] = [];
-        for (const cell of grid.values()) {
-            const coldWeight = 1 - cell.maxVal / maxVal;
-            if (coldWeight < minCold) {
-                continue;
-            }
-            heatPoints.push([
-                cell.sumX / cell.sumVal,
-                cell.sumY / cell.sumVal,
-                0.12 + coldWeight * 0.88,
-            ]);
-        }
-        return { heatPoints };
+    for (const point of points) {
+        const { px, py, val } = heatmapPointToPixel(point, w, h);
+        const col = Math.min(gridCols - 1, Math.max(0, Math.floor(px / cellW)));
+        const row = Math.min(gridRows - 1, Math.max(0, Math.floor(py / cellH)));
+        const index = row * gridCols + col;
+        cellPeaks[index] = Math.max(cellPeaks[index], val);
     }
 
     const heatPoints: HeatPoint[] = [];
-    for (const point of points) {
-        const { px, py, val } = heatmapPointToPixel(point, w, h);
-        const coldWeight = 1 - val / maxVal;
-        if (coldWeight < minCold) {
-            continue;
+    for (let row = 0; row < gridRows; row++) {
+        for (let col = 0; col < gridCols; col++) {
+            const coldWeight = 1 - cellPeaks[row * gridCols + col] / maxVal;
+            if (coldWeight < minCold) {
+                continue;
+            }
+            heatPoints.push([(col + 0.5) * cellW, (row + 0.5) * cellH, 0.12 + coldWeight * 0.88]);
         }
-        heatPoints.push([px, py, 0.12 + coldWeight * 0.88]);
     }
     return { heatPoints };
 }
@@ -140,7 +116,7 @@ export function renderColdMapComposite(
     heat.radius(radius, Math.round(radius * blurFraction));
     heat.gradient(COLD_MAP_GRADIENT);
     heat.data(heatPoints);
-    heat.max(Math.max(2, Math.ceil(heatPoints.length * 0.07)));
+    heat.max(2);
     heat.draw(0.08);
 
     targetCtx.globalAlpha = Math.min(0.92, (intensity / 100) * 0.82);

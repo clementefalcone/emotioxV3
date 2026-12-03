@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { COLD_MAP_GRADIENT } from '../coldMapRender';
+import { COLD_MAP_GRADIENT, buildInvertedColdPoints } from '../coldMapRender';
 
 // ---------------------------------------------------------------------------
 // COLD_MAP_GRADIENT
@@ -46,5 +46,14 @@ describe('COLD_MAP_GRADIENT', () => {
         const blueValues = stops.map(s => parseInt(COLD_MAP_GRADIENT[s].slice(5, 7), 16));
         // Blue component at last stop should be >= first stop
         expect(blueValues[blueValues.length - 1]).toBeGreaterThanOrEqual(blueValues[0]);
+    });
+});
+
+describe('buildInvertedColdPoints', () => {
+    it('marks zones without saliency points as fully cold', () => {
+        const { heatPoints } = buildInvertedColdPoints([{ x: 10, y: 10, value: 1 }], 320, 320, 28);
+        const farCell = heatPoints.find(([px, py]) => px > 300 && py > 300);
+        expect(farCell?.[2]).toBe(1);
+        expect(heatPoints.some(([px, py]) => px < 40 && py < 40 && px > 30 && py > 30)).toBe(false);
     });
 });
