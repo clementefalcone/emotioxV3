@@ -26,6 +26,7 @@ import { registerJob, broadcastProgress, removeJob } from './video-prediction-jo
 import pool from '../../config/database';
 import crypto from 'crypto';
 import { canAccessResearch, researchAccessFor, researchNotFound } from '../research/research-access';
+import { parseAttentionGrid, storeAttentionGrid } from './attention-grid';
 
 /**
  * Runs the unified hybrid prediction pipeline:
@@ -656,6 +657,25 @@ export const handleAttentionPredictionRoutes = async (
                 const msg = predErr instanceof Error ? predErr.message : 'Prediction failed';
                 return error(msg, 500, undefined, origin);
             }
+        }
+
+        const videoAttentionMatch = path.match(
+            /^\/attention-prediction\/research\/([^/]+)\/video-attention\/([^/]+)$/
+        );
+        if (videoAttentionMatch && httpMethod === 'POST') {
+            const [, researchId, mediaId] = videoAttentionMatch;
+            let body: unknown;
+            try {
+                body = JSON.parse(event.body || '{}');
+            } catch {
+                return error('Body must be valid JSON', 400, undefined, origin);
+            }
+            const grid = parseAttentionGrid(body);
+            if (typeof grid === 'string') return error(grid, 400, undefined, origin);
+            const stored = await storeAttentionGrid(researchId, mediaId, grid);
+            if (!stored) return error(`Stimulus ${mediaId} not found in research ${researchId}`, 404, undefined, origin);
+            console.info(JSON.stringify({ event: 'attention_grid_stored', researchId, mediaId, frameCount: grid.frames.length }));
+            return success(stored, 200, undefined, origin);
         }
 
         // POST /attention-prediction/research/:researchId/video-predict
