@@ -1,7 +1,7 @@
 export const ATTENTION_GRID_VERSION = 'attention-grid-v1';
 export const ATTENTION_GRID_SIZE = 14;
 export const DINO_INPUT_SIZE = 224;
-export const DINO_MODEL_URL = 'https://server1.useremotion.com/models/dino-vitb16-fp16-v1.onnx';
+export const DINO_MODEL_URL = 'https://server1.useremotion.com/models/dino-vitb16-cls-fp16-v2.onnx';
 const ORT_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/ort.webgpu.min.js';
 const MODEL_CACHE_NAME = 'emotiox-models';
 const IMAGENET_MEAN = [0.485, 0.456, 0.406];
@@ -24,7 +24,11 @@ export interface AttentionGridProgress {
     processedFrames: number;
     totalFrames: number;
     backend: string;
+    downloadedBytes: number;
+    totalBytes: number;
 }
+
+type ModelDownloadListener = (downloadedBytes: number, totalBytes: number) => void;
 
 interface OrtTensor {
     data: Float32Array;
@@ -38,7 +42,7 @@ interface OrtSession {
 interface OrtModule {
     InferenceSession: { create(model: Uint8Array, options: { executionProviders: string[] }): Promise<OrtSession> };
     Tensor: new (type: 'float32', data: Float32Array, dims: number[]) => OrtTensor;
-    env: { wasm: { numThreads: number; proxy: boolean } };
+    env: { wasm: { numThreads: number } };
 }
 
 export const toDinoInput = (rgba: Uint8ClampedArray): Float32Array => {
@@ -82,18 +86,37 @@ const loadOrt = async (): Promise<OrtModule> => {
     return loadedOrt;
 };
 
-const fetchModelBytes = async (): Promise<Uint8Array> => {
+const readWithProgress = async (response: Response, onDownload: ModelDownloadListener): Promise<Uint8Array<ArrayBuffer>> => {
+    const totalBytes = Number(response.headers.get('content-length'));
+    const reader = response.body?.getReader();
+    if (!reader || !totalBytes) return new Uint8Array(await response.arrayBuffer());
+    const bytes = new Uint8Array(totalBytes);
+    let downloadedBytes = 0;
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+        bytes.set(chunk.value, downloadedBytes);
+        downloadedBytes += chunk.value.length;
+        onDownload(downloadedBytes, totalBytes);
+    }
+    if (downloadedBytes !== totalBytes) {
+        throw new Error(`DINO model ${DINO_MODEL_URL} download incomplete: ${downloadedBytes} of ${totalBytes} bytes`);
+    }
+    return bytes;
+};
+
+const fetchModelBytes = async (onDownload: ModelDownloadListener): Promise<Uint8Array> => {
     const cache = await caches.open(MODEL_CACHE_NAME);
     const cached = await cache.match(DINO_MODEL_URL);
     if (cached) return new Uint8Array(await cached.arrayBuffer());
+    for (const staleRequest of await cache.keys()) await cache.delete(staleRequest);
     const response = await fetch(DINO_MODEL_URL);
     if (!response.ok) throw new Error(`Failed to download DINO model ${DINO_MODEL_URL}: HTTP ${response.status}`);
-    await cache.put(DINO_MODEL_URL, response.clone());
-    return new Uint8Array(await response.arrayBuffer());
+    const bytes = await readWithProgress(response, onDownload);
+    await cache.put(DINO_MODEL_URL, new Response(bytes));
+    return bytes;
 };
 
-const createDinoSession = async (ort: OrtModule): Promise<{ session: OrtSession; backend: string }> => {
-    const model = await fetchModelBytes();
+const createDinoSession = async (ort: OrtModule, onDownload: ModelDownloadListener): Promise<{ session: OrtSession; backend: string }> => {
+    const model = await fetchModelBytes(onDownload);
     if ('gpu' in navigator) {
         try {
             return { session: await ort.InferenceSession.create(model, { executionProviders: ['webgpu'] }), backend: 'webgpu' };
@@ -102,7 +125,6 @@ const createDinoSession = async (ort: OrtModule): Promise<{ session: OrtSession;
         }
     }
     ort.env.wasm.numThreads = self.crossOriginIsolated ? navigator.hardwareConcurrency : 1;
-    ort.env.wasm.proxy = true;
     return { session: await ort.InferenceSession.create(model, { executionProviders: ['wasm'] }), backend: 'wasm' };
 };
 
@@ -160,7 +182,8 @@ export const computeAttentionGrid = async (
     options: { intervalS: number; signal: AbortSignal; onProgress: (progress: AttentionGridProgress) => void },
 ): Promise<AttentionGrid> => {
     const ort = await loadOrt();
-    const { session, backend } = await createDinoSession(ort);
+    const { session, backend } = await createDinoSession(ort, (downloadedBytes, totalBytes) =>
+        options.onProgress({ processedFrames: 0, totalFrames: 0, backend: '', downloadedBytes, totalBytes }));
     const video = await loadVideo(videoUrl);
     const canvas = document.createElement('canvas');
     canvas.width = DINO_INPUT_SIZE;
@@ -179,7 +202,7 @@ export const computeAttentionGrid = async (
             const input = new ort.Tensor('float32', toDinoInput(pixels), [1, 3, DINO_INPUT_SIZE, DINO_INPUT_SIZE]);
             const output = await session.run({ pixel_values: input });
             frames.push({ t, v: toAttentionBytes(output.attention.data) });
-            options.onProgress({ processedFrames: frames.length, totalFrames: keyframeTimes.length, backend });
+            options.onProgress({ processedFrames: frames.length, totalFrames: keyframeTimes.length, backend, downloadedBytes: 0, totalBytes: 0 });
         }
         return { version: ATTENTION_GRID_VERSION, durationS: video.duration, intervalS: options.intervalS, gridSize: ATTENTION_GRID_SIZE, frames };
     } finally {

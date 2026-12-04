@@ -49,6 +49,24 @@ const useAttentionGrid = (attentionGridUrl: string | undefined): { grid: Attenti
     return { grid, loadError };
 };
 
+const BYTES_PER_MB = 1024 * 1024;
+
+const describeProgressPercent = (progress: AttentionGridProgress): number => {
+    if (progress.totalFrames > 0) return Math.round((progress.processedFrames / progress.totalFrames) * 100);
+    if (progress.totalBytes > 0) return Math.round((progress.downloadedBytes / progress.totalBytes) * 100);
+    return 0;
+};
+
+const describeProgress = (progress: AttentionGridProgress): string => {
+    if (progress.totalFrames > 0) {
+        return `Keyframe ${progress.processedFrames}/${progress.totalFrames} · ${describeProgressPercent(progress)}% · ${progress.backend.toUpperCase()}`;
+    }
+    if (progress.totalBytes > 0) {
+        return `Downloading attention model ${Math.round(progress.downloadedBytes / BYTES_PER_MB)} / ${Math.round(progress.totalBytes / BYTES_PER_MB)} MB (first time only)`;
+    }
+    return 'Loading attention model…';
+};
+
 export const LocalVideoAttentionCard = ({
     researchId,
     mediaId,
@@ -85,7 +103,7 @@ export const LocalVideoAttentionCard = ({
         const controller = new AbortController();
         abortRef.current = controller;
         setProcessError(null);
-        setProgress({ processedFrames: 0, totalFrames: 0, backend: '' });
+        setProgress({ processedFrames: 0, totalFrames: 0, backend: '', downloadedBytes: 0, totalBytes: 0 });
         try {
             const computed = await computeAttentionGrid(localVideo.url, { intervalS, signal: controller.signal, onProgress: setProgress });
             await mediaService.uploadVideoAttentionGrid(researchId, mediaId, computed);
@@ -127,7 +145,7 @@ export const LocalVideoAttentionCard = ({
     const isFileNameMismatch = localVideo !== null && localVideo.fileName !== name;
     const isDurationMismatch = attentionGridMeta !== undefined && videoDurationS !== null
         && Math.abs(videoDurationS - attentionGridMeta.durationS) > DURATION_TOLERANCE_S;
-    const progressPercent = progress && progress.totalFrames > 0 ? Math.round((progress.processedFrames / progress.totalFrames) * 100) : 0;
+    const progressPercent = progress ? describeProgressPercent(progress) : 0;
 
     return (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm">
@@ -197,11 +215,7 @@ export const LocalVideoAttentionCard = ({
             {isProcessing ? (
                 <div className="flex items-center gap-3 border-b px-4 py-2 text-xs text-slate-600">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>
-                        {progress.totalFrames > 0
-                            ? `Keyframe ${progress.processedFrames}/${progress.totalFrames} · ${progressPercent}% · ${progress.backend.toUpperCase()}`
-                            : 'Loading attention model (first time downloads 172 MB)…'}
-                    </span>
+                    <span>{describeProgress(progress)}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
                         <div className="h-full bg-blue-600 transition-all" style={{ width: `${progressPercent}%` }} />
                     </div>
