@@ -96,7 +96,7 @@ def main() -> None:
     sys.stderr.write("Loading DINO model...\n")
     model_name = "facebook/dino-vitb16"
     processor = AutoImageProcessor.from_pretrained(model_name)
-    model = AutoModel.from_pretrained(model_name)
+    model = AutoModel.from_pretrained(model_name, attn_implementation="eager")
     model.eval()
     extractor = make_dino_extractor(model, processor)
     sys.stderr.write(f"DINO loaded in {time.time() - t0:.1f}s\n")

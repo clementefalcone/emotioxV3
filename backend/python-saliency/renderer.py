@@ -105,9 +105,8 @@ def make_dino_extractor(model, feature_extractor) -> AttentionExtractor:
     @torch.no_grad()
     def extract(image: Image.Image) -> np.ndarray:
         inputs = feature_extractor(images=image, return_tensors="pt")
-        hidden = model(**inputs).last_hidden_state
-        patches = hidden[0, 1:]  # drop CLS token
-        attention = patches.mean(dim=-1)
+        last_layer = model(**inputs, output_attentions=True).attentions[-1]
+        attention = last_layer[0, :, 0, 1:].mean(dim=0)
         side = int(attention.shape[0] ** 0.5)
         return attention[: side * side].reshape(side, side).numpy()
 

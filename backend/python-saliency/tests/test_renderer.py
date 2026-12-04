@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import cv2
 import pytest
+from PIL import Image
 from pathlib import Path
 
 from renderer import (
@@ -489,3 +490,22 @@ class TestMaxdimConfig:
         assert "'--maxdim'" in source and "'960'" in source, (
             "video-prediction.service.ts must pass --maxdim 960 to render_cli.py"
         )
+
+
+class TestDinoExtractorAttention:
+    def test_content_outweighs_letterbox_bars(self):
+        transformers = pytest.importorskip("transformers")
+        from renderer import make_dino_extractor
+
+        processor = transformers.AutoImageProcessor.from_pretrained("facebook/dino-vitb16")
+        model = transformers.AutoModel.from_pretrained("facebook/dino-vitb16", attn_implementation="eager").eval()
+        extract = make_dino_extractor(model, processor)
+
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        frame[60:300, 240:400] = np.random.default_rng(0).integers(0, 255, (240, 160, 3), dtype=np.uint8)
+        attention = extract(Image.fromarray(frame))
+
+        content_per_cell = attention[:, 5:9].mean()
+        bar_per_cell = attention[:, np.r_[0:5, 9:14]].mean()
+        assert attention.shape == (14, 14)
+        assert content_per_cell > 2 * bar_per_cell

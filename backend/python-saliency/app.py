@@ -88,7 +88,7 @@ def _load_dino() -> tuple:
 
     logger.info("Loading DINO model: %s", DINO_MODEL_NAME)
     feature_extractor = AutoImageProcessor.from_pretrained(DINO_MODEL_NAME)
-    model = AutoModel.from_pretrained(DINO_MODEL_NAME)
+    model = AutoModel.from_pretrained(DINO_MODEL_NAME, attn_implementation="eager")
     model.eval()
     extractor_fn = make_dino_extractor(model, feature_extractor)
     logger.info("DINO model loaded")
