@@ -68,6 +68,13 @@ export interface StoredAttentionGrid {
     processedAt: string;
 }
 
+const buildAttentionGridPath = (researchId: string, mediaId: string): string =>
+    `research/${researchId}/attention-grid_${mediaId}.json`;
+
+export const deleteAttentionGrid = async (researchId: string, mediaId: string): Promise<void> => {
+    await fs.promises.rm(getMediaPath(buildAttentionGridPath(researchId, mediaId)), { force: true });
+};
+
 export const storeAttentionGrid = async (
     researchId: string,
     mediaId: string,
@@ -78,7 +85,7 @@ export const storeAttentionGrid = async (
     const stimuli = Array.isArray(config.stimuli) ? (config.stimuli as Array<Record<string, unknown>>) : [];
     if (!stimuli.some((stimulus) => stimulus.mediaId === mediaId)) return undefined;
 
-    const attentionGridPath = `research/${researchId}/attention-grid_${mediaId}.json`;
+    const attentionGridPath = buildAttentionGridPath(researchId, mediaId);
     const absolutePath = getMediaPath(attentionGridPath);
     ensureDirectoryExists(absolutePath);
     await fs.promises.writeFile(absolutePath, JSON.stringify(grid));

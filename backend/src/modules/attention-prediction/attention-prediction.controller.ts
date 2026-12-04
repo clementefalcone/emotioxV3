@@ -26,7 +26,7 @@ import { registerJob, broadcastProgress, removeJob } from './video-prediction-jo
 import pool from '../../config/database';
 import crypto from 'crypto';
 import { canAccessResearch, researchAccessFor, researchNotFound } from '../research/research-access';
-import { parseAttentionGrid, storeAttentionGrid } from './attention-grid';
+import { deleteAttentionGrid, parseAttentionGrid, storeAttentionGrid } from './attention-grid';
 
 /**
  * Runs the unified hybrid prediction pipeline:
@@ -676,6 +676,12 @@ export const handleAttentionPredictionRoutes = async (
             if (!stored) return error(`Stimulus ${mediaId} not found in research ${researchId}`, 404, undefined, origin);
             console.info(JSON.stringify({ event: 'attention_grid_stored', researchId, mediaId, frameCount: grid.frames.length }));
             return success(stored, 200, undefined, origin);
+        }
+        if (videoAttentionMatch && httpMethod === 'DELETE') {
+            const [, researchId, mediaId] = videoAttentionMatch;
+            await deleteAttentionGrid(researchId, mediaId);
+            console.info(JSON.stringify({ event: 'attention_grid_deleted', researchId, mediaId }));
+            return success({ deleted: true }, 200, undefined, origin);
         }
 
         // POST /attention-prediction/research/:researchId/video-predict

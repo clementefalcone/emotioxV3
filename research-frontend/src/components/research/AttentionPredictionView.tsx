@@ -519,12 +519,15 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
     const handleDelete = useCallback(async (mediaId: string) => {
         setIsDeletingId(mediaId);
         try {
+            if (stimuli.some(s => s.mediaId === mediaId && s.isLocalVideo)) {
+                await mediaService.deleteVideoAttentionGrid(research.id, mediaId);
+            }
             const updated = stimuli.filter(s => s.mediaId !== mediaId);
             await persistStimuli(updated);
         } finally {
             setIsDeletingId(null);
         }
-    }, [stimuli, persistStimuli]);
+    }, [stimuli, persistStimuli, research.id]);
 
     const showAiPanel = Boolean(activeStimulus) && !activeStimulus?.isLocalVideo;
     const isNewStimulus = activeStimulus

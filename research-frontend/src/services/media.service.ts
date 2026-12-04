@@ -300,6 +300,14 @@ class MediaService {
         }
     }
 
+    async deleteVideoAttentionGrid(researchId: string, mediaId: string): Promise<void> {
+        try {
+            await apiClient.delete(`/attention-prediction/research/${researchId}/video-attention/${mediaId}`);
+        } catch (error: unknown) {
+            throw this.handleError(error, `Failed to delete attention grid for stimulus ${mediaId}`);
+        }
+    }
+
     async hybridPredict(
         researchId: string,
         mediaId: string,

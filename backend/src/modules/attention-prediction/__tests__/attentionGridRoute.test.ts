@@ -33,6 +33,14 @@ const validGrid = {
     frames: [0, 1].map((t) => ({ t, v: new Array(ATTENTION_GRID_CELLS).fill(7) })),
 };
 
+const remove = (mediaId: string) =>
+    handleAttentionPredictionRoutes({
+        httpMethod: 'DELETE',
+        path: `/attention-prediction/research/r1/video-attention/${mediaId}`,
+        headers: {},
+        body: null,
+    } as unknown as APIGatewayProxyEvent);
+
 const post = (mediaId: string, body: unknown) =>
     handleAttentionPredictionRoutes({
         httpMethod: 'POST',
@@ -101,5 +109,22 @@ describe('POST /attention-prediction/research/:id/video-attention/:mediaId', () 
         expect(res.statusCode).toBe(404);
         expect(canAccessResearch).toHaveBeenCalledWith('r1', 's1', 'write');
         expect(pool.query).not.toHaveBeenCalled();
+    });
+
+    it('deletes the stored grid file of a removed local video', async () => {
+        await post('video1', validGrid);
+        const gridFile = path.join(mediaDir, 'research/r1/attention-grid_video1.json');
+        expect(fs.existsSync(gridFile)).toBe(true);
+
+        const res = await remove('video1');
+
+        expect(res.statusCode).toBe(200);
+        expect(fs.existsSync(gridFile)).toBe(false);
+    });
+
+    it('treats deleting a grid that was never stored as done', async () => {
+        const res = await remove('never-processed');
+
+        expect(res.statusCode).toBe(200);
     });
 });
