@@ -3,6 +3,7 @@ import {
     computeCellAverage,
     buildGridLabels,
     computeAoiTemporalAttention,
+    buildDownscaleArgs,
     type AoiTimeRange,
 } from '../video-prediction.service';
 
@@ -135,5 +136,15 @@ describe('computeAoiTemporalAttention', () => {
         const result = computeAoiTemporalAttention(frames, ranges);
         // Frames at t=2 and t=4 — both boundaries included
         expect(result['aoi-1'].frameCount).toBe(2);
+    });
+});
+
+describe('buildDownscaleArgs', () => {
+    it('fits the longest side within maxDim without audio or upscaling', () => {
+        const args = buildDownscaleArgs('/in.mp4', '/out.mp4', 480);
+        expect(args.slice(0, 3)).toEqual(['-y', '-i', '/in.mp4']);
+        expect(args).toContain('-an');
+        expect(args[args.indexOf('-vf') + 1]).toBe("scale='if(gte(iw,ih),min(480,iw),-2)':'if(gte(iw,ih),-2,min(480,ih))'");
+        expect(args[args.length - 1]).toBe('/out.mp4');
     });
 });

@@ -19,6 +19,7 @@ import { getMediaPath, getMediaUrl } from '../../config/local-storage';
 import type { VideoJobEvent } from './video-prediction-jobs';
 import { predictWithTased, renderVideo as renderVideoClient, type TasedResult, type RenderVideoResult, type RenderVideoInput } from './tased-client';
 import path from 'node:path';
+import os from 'node:os';
 import fs from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -732,6 +733,22 @@ async function reencodeToH264(srcPath: string): Promise<string> {
     return finalPath;
 }
 
+export function buildDownscaleArgs(inputPath: string, outputPath: string, maxDim: number): string[] {
+    const fitWithinMaxDim = `scale='if(gte(iw,ih),min(${maxDim},iw),-2)':'if(gte(iw,ih),-2,min(${maxDim},ih))'`;
+    return [
+        '-y', '-i', inputPath, '-an', '-vf', fitWithinMaxDim,
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '1',
+        outputPath,
+    ];
+}
+
+async function downscaleForRender(videoPath: string, maxDim: number): Promise<string> {
+    const pythonDir = path.resolve(__dirname, '../../../python-saliency');
+    const downscaledPath = path.join(os.tmpdir(), `render-input-${Date.now()}.mp4`);
+    await execFileAsync(findFfmpeg(pythonDir), buildDownscaleArgs(videoPath, downscaledPath, maxDim));
+    return downscaledPath;
+}
+
 /**
  * Render a video with DINO attention heatmap via Python subprocess.
  *
@@ -751,7 +768,22 @@ export async function renderVideoHeatmap(
     onProgress?: ProgressCallback,
 ): Promise<VideoRenderHeatmapResult> {
     const startTime = Date.now();
-    const videoPath = getMediaPath(videoS3Key);
+    const maxDim = Number(process.env.VIDEO_MAX_DIM ?? '640');
+    const videoPath = await downscaleForRender(getMediaPath(videoS3Key), maxDim);
+    try {
+        return await renderDownscaledVideo(videoPath, videoS3Key, startTime, options, onProgress);
+    } finally {
+        fs.rmSync(videoPath, { force: true });
+    }
+}
+
+async function renderDownscaledVideo(
+    videoPath: string,
+    videoS3Key: string,
+    startTime: number,
+    options: { gridRows?: number; gridCols?: number; rotation?: number; flipHeatmapV?: boolean; logoPath?: string },
+    onProgress?: ProgressCallback,
+): Promise<VideoRenderHeatmapResult> {
 
     const outputFilename = `heatmap_${Date.now()}.mp4`;
     const outputRelative = path.join(path.dirname(videoS3Key), outputFilename);
