@@ -446,20 +446,20 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                     : prev);
 
                 let pollCount = 0;
-                const maxPolls = 18; // 18 × 10s = 3 min max wait
+                const maxPolls = 360;
                 const pollInterval = setInterval(async () => {
                     pollCount++;
                     try {
                         await queryClient.invalidateQueries({ queryKey: researchKeys.detail(research.id) });
-                        const fresh = queryClient.getQueryData<{ settings?: { stimuli?: Array<{ mediaId: string; processedAt?: string; predictionError?: string }> } }>(researchKeys.detail(research.id));
+                        const fresh = queryClient.getQueryData<{ settings?: { stimuli?: Array<{ mediaId: string; processedAt?: string; predictionError?: string; predictionErrorAt?: string }> } }>(researchKeys.detail(research.id));
                         const stim = fresh?.settings?.stimuli?.find(s => s.mediaId === videoStimulus.mediaId);
-                        if (stim?.processedAt) {
+                        if (stim?.processedAt && stim.processedAt !== videoStimulus.processedAt) {
                             clearInterval(pollInterval);
                             setVideoProgress({ phase: 'complete', current: 0, total: 0, message: 'Processing completed' });
                             setTimeout(() => setVideoProgress(null), 3000);
                             return;
                         }
-                        if (stim?.predictionError) {
+                        if (stim?.predictionError && stim.predictionErrorAt !== videoStimulus.predictionErrorAt) {
                             clearInterval(pollInterval);
                             setVideoProgress({ phase: 'error', current: 0, total: 0, message: stim.predictionError });
                             return;
