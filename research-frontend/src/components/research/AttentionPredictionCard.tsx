@@ -1552,8 +1552,8 @@ export const AttentionPredictionCard = ({
                 )}
 
                 {/* Content — flex viewport */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4" ref={tabContentRef}>
-                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" ref={tabContentRef}>
                         {/* Video layout — original and heatmap tabs */}
                         {isVideo && activeTab !== 'aoi-editor' && (
                             <div className="relative flex h-full min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border bg-black">
