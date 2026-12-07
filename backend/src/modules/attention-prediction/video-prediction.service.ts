@@ -451,7 +451,8 @@ export function computeAoiTemporalAttention(
                 count++;
             }
         }
-        result[range.aoiId] = { totalAttention: totalAtt, frameCount: count };
+        const previous = result[range.aoiId] ?? { totalAttention: 0, frameCount: 0 };
+        result[range.aoiId] = { totalAttention: previous.totalAttention + totalAtt, frameCount: previous.frameCount + count };
     }
     return result;
 }

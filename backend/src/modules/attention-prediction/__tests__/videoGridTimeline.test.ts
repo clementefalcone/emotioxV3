@@ -90,6 +90,16 @@ describe('computeAoiTemporalAttention', () => {
         expect(result['aoi-1'].totalAttention).toBeCloseTo(5.0);
     });
 
+    it('sums several ranges of the same AOI', () => {
+        const ranges: AoiTimeRange[] = [
+            { aoiId: 'aoi-1', startTime: 0, endTime: 1 },
+            { aoiId: 'aoi-1', startTime: 7, endTime: 9 },
+        ];
+        const result = computeAoiTemporalAttention(frames, ranges);
+        expect(result['aoi-1'].frameCount).toBe(2);
+        expect(result['aoi-1'].totalAttention).toBeCloseTo(2.0);
+    });
+
     it('filters frames outside time range', () => {
         const ranges: AoiTimeRange[] = [{ aoiId: 'aoi-1', startTime: 3, endTime: 7 }];
         const result = computeAoiTemporalAttention(frames, ranges);
