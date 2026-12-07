@@ -648,6 +648,9 @@ export function normalizeManualAois(raw: unknown): ManualAOI[] {
             width: Number(item.width) || MIN_AOI_SIZE,
             height: Number(item.height) || MIN_AOI_SIZE,
             source: (item.source as ManualAOI['source']) ?? 'manual',
+            ...(Array.isArray(item.timeRanges)
+                ? { timeRanges: (item.timeRanges as Array<Record<string, unknown>>).map(range => ({ startTime: Number(range.startTime), endTime: Number(range.endTime) })) }
+                : {}),
         }))
         .map(clampAoiBounds);
 }
