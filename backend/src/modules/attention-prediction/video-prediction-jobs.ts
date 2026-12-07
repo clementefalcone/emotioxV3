@@ -28,6 +28,30 @@ interface VideoJob {
 
 const jobs = new Map<string, VideoJob>();
 
+const KEEP_ALIVE_INTERVAL_MS = 60_000;
+let keepAliveTimer: ReturnType<typeof setInterval> | undefined;
+
+async function pingOwnHealthEndpoint(): Promise<void> {
+    const healthUrl = `${process.env.API_BASE_URL ?? 'https://emotio.cx/api'}/health`;
+    try {
+        await fetch(healthUrl);
+    } catch (err) {
+        console.error(JSON.stringify({ event: 'video-job-keep-alive-failed', healthUrl, error: err instanceof Error ? err.message : String(err) }));
+    }
+}
+
+function keepProcessAliveWhileJobsRun(): void {
+    if (keepAliveTimer) return;
+    keepAliveTimer = setInterval(() => {
+        if (findProcessingJobId()) {
+            void pingOwnHealthEndpoint();
+            return;
+        }
+        clearInterval(keepAliveTimer);
+        keepAliveTimer = undefined;
+    }, KEEP_ALIVE_INTERVAL_MS);
+}
+
 export function registerJob(jobId: string, researchId: string, totalFrames: number): void {
     jobs.set(jobId, {
         researchId,
@@ -36,6 +60,7 @@ export function registerJob(jobId: string, researchId: string, totalFrames: numb
         totalFrames,
         completedFrames: 0,
     });
+    keepProcessAliveWhileJobsRun();
 }
 
 /**
