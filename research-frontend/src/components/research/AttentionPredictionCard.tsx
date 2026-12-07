@@ -875,8 +875,16 @@ export const AttentionPredictionCard = ({
     /* ── Refs ── */
     const tabContentRef = useRef<HTMLDivElement>(null);
 
-    /** Reactive viewport height — tracks window resize with debounce */
-    const stableMaxHeight = useViewportHeight();
+    const viewportMaxHeight = useViewportHeight();
+    const [tabContentHeight, setTabContentHeight] = useState(0);
+    useEffect(() => {
+        const element = tabContentRef.current;
+        if (!element) return;
+        const observer = new ResizeObserver(([entry]) => setTabContentHeight(Math.floor(entry.contentRect.height)));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    const stableMaxHeight = tabContentHeight > 0 ? Math.min(viewportMaxHeight, tabContentHeight) : viewportMaxHeight;
 
     /* ── Tab management ── */
 
