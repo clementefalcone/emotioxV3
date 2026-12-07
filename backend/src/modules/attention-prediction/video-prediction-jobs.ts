@@ -107,6 +107,13 @@ function scheduleCleanup(jobId: string): void {
     }, 60_000);
 }
 
+export function findProcessingJobId(): string | undefined {
+    for (const [jobId, job] of jobs) {
+        if (job.status === 'processing') return jobId;
+    }
+    return undefined;
+}
+
 export function getJob(jobId: string): { status: string; totalFrames: number; completedFrames: number } | null {
     const job = jobs.get(jobId);
     if (!job) return null;

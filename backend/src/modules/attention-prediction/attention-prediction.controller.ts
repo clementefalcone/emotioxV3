@@ -22,7 +22,7 @@ import { analyzeAttentionWithAI, generateHybridSaliency, parseManualAois, type M
 import { getMediaPath } from '../../config/local-storage';
 import { predictVideoFrames, predictVideoFramesTased, renderVideoHeatmap, extractVideoFrame } from './video-prediction.service';
 import { isTasedServiceAvailable } from './tased-client';
-import { registerJob, broadcastProgress, removeJob } from './video-prediction-jobs';
+import { registerJob, broadcastProgress, removeJob, findProcessingJobId } from './video-prediction-jobs';
 import pool from '../../config/database';
 import crypto from 'crypto';
 import { canAccessResearch, researchAccessFor, researchNotFound } from '../research/research-access';
@@ -750,6 +750,11 @@ export const handleAttentionPredictionRoutes = async (
                     timestamp: f.timestamp,
                     s3Key: s3KeyMap.get(f.mediaId)!,
                 }));
+            }
+
+            const runningJobId = findProcessingJobId();
+            if (runningJobId) {
+                return error(`Another video is already being processed (job ${runningJobId}). Wait for it to finish before starting a new one.`, 409, undefined, origin);
             }
 
             const jobId = crypto.randomUUID();
