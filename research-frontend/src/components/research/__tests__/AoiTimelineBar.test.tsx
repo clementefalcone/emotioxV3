@@ -1,206 +1,84 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AoiTimelineBar } from '../AoiTimelineBar';
-import type { ManualAOI } from '../../../types/attentionPrediction.types';
+import { AoiTimelineBar, type AoiTimelineRow } from '../AoiTimelineBar';
+import type { AoiTimeRange } from '../../../types/attentionPrediction.types';
 
-const makeAoi = (id: string, label: string, timeRange?: { startTime: number; endTime: number }): ManualAOI => ({
-    id,
-    label,
-    x: 0,
-    y: 0,
-    width: 50,
-    height: 50,
-    source: 'manual',
-    ...(timeRange ? { timeRange } : {}),
+const makeRow = (id: string, label: string, timeRanges?: AoiTimeRange[]): AoiTimelineRow => ({
+    aoi: { id, label, x: 0, y: 0, width: 50, height: 50, source: 'manual', ...(timeRanges ? { timeRanges } : {}) },
+    color: '#3B82F6',
 });
 
+const renderBar = (rows: AoiTimelineRow[], overrides: Partial<Parameters<typeof AoiTimelineBar>[0]> = {}) => {
+    const props = {
+        rows,
+        videoUrl: 'https://emotio.cx/video.mp4',
+        durationS: 30,
+        currentTime: 0,
+        isPlaying: false,
+        selectedAoiId: null,
+        onSeek: vi.fn(),
+        onTogglePlay: vi.fn(),
+        onSelect: vi.fn(),
+        onRangesChange: vi.fn(),
+        ...overrides,
+    };
+    const view = render(<AoiTimelineBar {...props} />);
+    return { ...view, props };
+};
+
+const mockTrackWidth = (element: HTMLElement): void => {
+    element.getBoundingClientRect = () => ({ left: 0, width: 300, top: 0, height: 20, right: 300, bottom: 20, x: 0, y: 0, toJSON: () => ({}) });
+};
+
 describe('AoiTimelineBar', () => {
-    it('renders nothing when no aois', () => {
-        const { container } = render(
-            <AoiTimelineBar aois={[]} videoDuration={30} onChange={vi.fn()} />,
-        );
+    it('renders nothing until the video duration is known', () => {
+        const { container } = renderBar([makeRow('a', 'Zone A')], { durationS: 0 });
         expect(container.firstChild).toBeNull();
     });
 
-    it('renders nothing when videoDuration is 0', () => {
-        const { container } = render(
-            <AoiTimelineBar aois={[makeAoi('a', 'Zone A')]} videoDuration={0} onChange={vi.fn()} />,
-        );
-        expect(container.firstChild).toBeNull();
+    it('shows playback controls and thumbnails even without AOIs', () => {
+        renderBar([]);
+        expect(screen.getByTitle('Play')).toBeTruthy();
+        expect(screen.getByTestId('aoi-timeline-thumbnails').querySelectorAll('video')).toHaveLength(12);
     });
 
-    it('renders a bar for each AOI', () => {
-        render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'Zone A'), makeAoi('b', 'Zone B')]}
-                videoDuration={30}
-                onChange={vi.fn()}
-            />,
-        );
-        expect(screen.getByText('Zone A')).toBeTruthy();
-        expect(screen.getByText('Zone B')).toBeTruthy();
-    });
-
-    it('shows AOI labels', () => {
-        render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'Logo'), makeAoi('b', 'CTA Button')]}
-                videoDuration={20}
-                onChange={vi.fn()}
-            />,
-        );
+    it('renders one segment per time range', () => {
+        renderBar([makeRow('a', 'Logo', [{ startTime: 0, endTime: 2 }, { startTime: 10, endTime: 12 }]), makeRow('b', 'CTA')]);
         expect(screen.getByText('Logo')).toBeTruthy();
-        expect(screen.getByText('CTA Button')).toBeTruthy();
+        expect(screen.getByTestId('aoi-track-a').querySelectorAll('[title*="–"]')).toHaveLength(2);
+        expect(screen.getByTestId('aoi-track-b').querySelectorAll('[title*="–"]')).toHaveLength(1);
     });
 
-    it('renders time axis ticks', () => {
-        render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A')]}
-                videoDuration={10}
-                onChange={vi.fn()}
-            />,
-        );
-        // Duration 10s, interval 1s → ticks at 0s, 1s, 2s...10s
-        // getAllByText because AOI time labels may also show "0s"/"10s"
-        expect(screen.getAllByText('0s').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getAllByText('5s').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getAllByText('10s').length).toBeGreaterThanOrEqual(1);
+    it('adds a 2s range on double-click of an empty spot', () => {
+        const { props } = renderBar([makeRow('a', 'Logo', [{ startTime: 0, endTime: 2 }])]);
+        mockTrackWidth(screen.getByTestId('aoi-timeline-scrubber'));
+        fireEvent.doubleClick(screen.getByTestId('aoi-track-a'), { clientX: 100 });
+        expect(props.onRangesChange).toHaveBeenCalledWith('a', [{ startTime: 0, endTime: 2 }, { startTime: 10, endTime: 12 }]);
     });
 
-    it('displays time labels for AOI with custom timeRange', () => {
-        render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A', { startTime: 5, endTime: 15 })]}
-                videoDuration={30}
-                onChange={vi.fn()}
-            />,
-        );
-        // Both tick axis and AOI bar show these times
-        expect(screen.getAllByText('5s').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getAllByText('15s').length).toBeGreaterThanOrEqual(1);
+    it('removes a range from its delete button', () => {
+        const { props } = renderBar([makeRow('a', 'Logo', [{ startTime: 0, endTime: 2 }, { startTime: 10, endTime: 12 }])]);
+        fireEvent.click(screen.getAllByTitle('Remove time range')[0]);
+        expect(props.onRangesChange).toHaveBeenCalledWith('a', [{ startTime: 10, endTime: 12 }]);
     });
 
-    it('renders drag handles (cursor-ew-resize elements)', () => {
-        const { container } = render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A', { startTime: 0, endTime: 10 })]}
-                videoDuration={20}
-                onChange={vi.fn()}
-            />,
-        );
-        const handles = container.querySelectorAll('.cursor-ew-resize');
-        // 2 handles per AOI (start + end)
-        expect(handles.length).toBe(2);
+    it('seeks when clicking the scrubber or a thumbnail', () => {
+        const { props } = renderBar([]);
+        const scrubber = screen.getByTestId('aoi-timeline-scrubber');
+        mockTrackWidth(scrubber);
+        fireEvent.mouseDown(scrubber, { clientX: 150 });
+        expect(props.onSeek).toHaveBeenCalledWith(15);
+        fireEvent.click(screen.getByTestId('aoi-timeline-thumbnails').querySelectorAll('button')[0]);
+        expect(props.onSeek).toHaveBeenCalledWith(1.25);
     });
 
-    it('calls onChange when drag handle is moved', () => {
-        const onChange = vi.fn();
-        const { container } = render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A', { startTime: 5, endTime: 15 })]}
-                videoDuration={30}
-                onChange={onChange}
-            />,
-        );
-
-        const handles = container.querySelectorAll('.cursor-ew-resize');
-        const endHandle = handles[1]; // second handle = end
-
-        // Simulate drag start
-        fireEvent.mouseDown(endHandle, { clientX: 100 });
-
-        // Simulate drag move — the onChange should fire on mousemove
-        fireEvent.mouseMove(window, { clientX: 150 });
-
-        // onChange should have been called with the aoiId
-        expect(onChange).toHaveBeenCalledWith(
-            'a',
-            expect.objectContaining({
-                startTime: expect.any(Number),
-                endTime: expect.any(Number),
-            }),
-        );
-
-        // Cleanup drag
+    it('drags a range edge within its limits', () => {
+        const { props } = renderBar([makeRow('a', 'Logo', [{ startTime: 0, endTime: 2 }])]);
+        mockTrackWidth(screen.getByTestId('aoi-timeline-scrubber'));
+        const segment = screen.getByTestId('aoi-track-a').querySelector('[title*="–"]') as HTMLElement;
+        fireEvent.mouseDown(segment.children[1]);
+        fireEvent.mouseMove(window, { clientX: 50 });
         fireEvent.mouseUp(window);
-    });
-
-    it('clamps endTime to videoDuration during drag', () => {
-        const onChange = vi.fn();
-        const { container } = render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A', { startTime: 0, endTime: 10 })]}
-                videoDuration={20}
-                onChange={onChange}
-            />,
-        );
-
-        const handles = container.querySelectorAll('.cursor-ew-resize');
-        const endHandle = handles[1];
-
-        // Start drag
-        fireEvent.mouseDown(endHandle, { clientX: 100 });
-        // Move way beyond the container → should clamp
-        fireEvent.mouseMove(window, { clientX: 99999 });
-
-        if (onChange.mock.calls.length > 0) {
-            const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1];
-            expect(lastCall[1].endTime).toBeLessThanOrEqual(20);
-        }
-
-        fireEvent.mouseUp(window);
-    });
-
-    it('enforces minimum gap between start and end', () => {
-        const onChange = vi.fn();
-        const { container } = render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A', { startTime: 10, endTime: 15 })]}
-                videoDuration={30}
-                onChange={onChange}
-            />,
-        );
-
-        const handles = container.querySelectorAll('.cursor-ew-resize');
-        const startHandle = handles[0];
-
-        // Drag start handle past end handle
-        fireEvent.mouseDown(startHandle, { clientX: 100 });
-        fireEvent.mouseMove(window, { clientX: 99999 });
-
-        if (onChange.mock.calls.length > 0) {
-            const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1];
-            // startTime should be clamped to endTime - 0.5s
-            expect(lastCall[1].startTime).toBeLessThanOrEqual(14.5);
-        }
-
-        fireEvent.mouseUp(window);
-    });
-
-    it('snaps to frame timestamps when provided', () => {
-        const onChange = vi.fn();
-        const frameTimestamps = [0, 2, 4, 6, 8, 10];
-        const { container } = render(
-            <AoiTimelineBar
-                aois={[makeAoi('a', 'A', { startTime: 0, endTime: 10 })]}
-                videoDuration={12}
-                onChange={onChange}
-                frameTimestamps={frameTimestamps}
-            />,
-        );
-
-        const handles = container.querySelectorAll('.cursor-ew-resize');
-        fireEvent.mouseDown(handles[0], { clientX: 100 });
-        fireEvent.mouseMove(window, { clientX: 105 });
-
-        // If called, the startTime should be one of the frame timestamps
-        if (onChange.mock.calls.length > 0) {
-            const startTime = onChange.mock.calls[0][1].startTime;
-            // Should be snapped to nearest frame timestamp or 0
-            expect(startTime).toBeGreaterThanOrEqual(0);
-        }
-
-        fireEvent.mouseUp(window);
+        expect(props.onRangesChange).toHaveBeenCalledWith('a', [{ startTime: 0, endTime: 5 }]);
     });
 });

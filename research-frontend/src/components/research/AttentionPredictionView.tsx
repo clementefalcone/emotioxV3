@@ -364,9 +364,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                 : undefined;
 
             // Extract time ranges from AOIs
-            const aoiTimeRanges = effectiveAois
-                .filter(a => a.timeRange && a.timeRange.startTime < a.timeRange.endTime)
-                .map(a => ({ aoiId: a.id, startTime: a.timeRange!.startTime, endTime: a.timeRange!.endTime }));
+            const aoiTimeRanges = effectiveAois.flatMap(a => (a.timeRanges ?? []).map(range => ({ aoiId: a.id, ...range })));
 
             const { jobId } = await mediaService.startVideoPrediction(
                 research.id,

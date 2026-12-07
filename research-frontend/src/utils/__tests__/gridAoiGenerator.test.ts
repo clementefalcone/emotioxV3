@@ -48,20 +48,6 @@ describe('generateGridAois', () => {
         }
     });
 
-    it('sets timeRange when videoDuration is provided', () => {
-        const aois = generateGridAois(3, 3, 30);
-        for (const aoi of aois) {
-            expect(aoi.timeRange).toEqual({ startTime: 0, endTime: 30 });
-        }
-    });
-
-    it('omits timeRange when videoDuration is not provided', () => {
-        const aois = generateGridAois(3, 3);
-        for (const aoi of aois) {
-            expect(aoi.timeRange).toBeUndefined();
-        }
-    });
-
     it('clamps cols and rows to 2-5 range', () => {
         expect(generateGridAois(1, 1)).toHaveLength(4);   // clamped to 2x2
         expect(generateGridAois(15, 15)).toHaveLength(25); // clamped to 5x5

@@ -1,29 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { extractVideoThumbnail } from '../extractVideoThumbnail';
-
-/* ═══════════════════════════════════════════════════════════════
-   1. extractVideoThumbnail — contract & signature
-   ═══════════════════════════════════════════════════════════════ */
-
-describe('extractVideoThumbnail — contract', () => {
-    it('is a function', () => {
-        expect(typeof extractVideoThumbnail).toBe('function');
-    });
-
-    it('accepts exactly 1 parameter (videoUrl)', () => {
-        expect(extractVideoThumbnail.length).toBe(1);
-    });
-
-    it('returns a Promise', () => {
-        const result = extractVideoThumbnail('blob:fake');
-        expect(result).toBeInstanceOf(Promise);
-        result.catch(() => {}); // suppress unhandled rejection in jsdom
-    });
-
-    it('rejects with Error when canvas unavailable (jsdom)', async () => {
-        await expect(extractVideoThumbnail('blob:fake')).rejects.toThrow();
-    });
-});
 
 /* ═══════════════════════════════════════════════════════════════
    2. startVideoPrediction — options type accepts aois
@@ -66,24 +41,5 @@ describe('startVideoPrediction — AOI contract', () => {
         expect(aoi).toHaveProperty('y');
         expect(aoi).toHaveProperty('width');
         expect(aoi).toHaveProperty('height');
-    });
-});
-
-/* ═══════════════════════════════════════════════════════════════
-   3. AOI-first flow — auto-trigger removed
-   ═══════════════════════════════════════════════════════════════ */
-
-describe('AOI-first flow invariants', () => {
-    it('extractVideoThumbnail is available as a standalone utility', async () => {
-        // Verifies the module can be imported independently of any component
-        const mod = await import('../extractVideoThumbnail');
-        expect(mod.extractVideoThumbnail).toBe(extractVideoThumbnail);
-    });
-
-    it('video thumbnail utility does not depend on extractVideoFrames', async () => {
-        // extractVideoThumbnail is a lighter alternative; should not import the heavy one
-        const source = await import('../extractVideoThumbnail?raw');
-        const code = (source as unknown as { default: string }).default ?? '';
-        expect(code).not.toContain('extractVideoFrames');
     });
 });

@@ -55,7 +55,8 @@ import {
 } from '../../utils/thermalContrast';
 import { StimulusFullscreenModal } from './StimulusFullscreenModal';
 import type { VideoFrameData } from './VideoFrameScrubber';
-import { extractVideoThumbnail } from '../../utils/extractVideoThumbnail';
+import { isAoiActiveAt } from '../../utils/aoiTimeRanges';
+import type { AoiTimeRange } from '../../types/attentionPrediction.types';
 
 /* ─── Constants ─── */
 
@@ -915,22 +916,23 @@ export const AttentionPredictionCard = ({
         void loadCachedStimulusImage(imageUrl);
     }, [imageUrl, isVideo]);
 
-    /* ── Video thumbnail for AOI Editor ── */
-    const [videoThumbnailUrl, setVideoThumbnailUrl] = useState<string | null>(null);
-    useEffect(() => {
-        if (!isVideo || !imageUrl) return;
-        let revoked = false;
-        void extractVideoThumbnail(imageUrl).then((url) => {
-            if (!revoked) setVideoThumbnailUrl(url);
-        });
-        return () => {
-            revoked = true;
-            setVideoThumbnailUrl((prev) => {
-                if (prev) URL.revokeObjectURL(prev);
-                return null;
-            });
-        };
-    }, [isVideo, imageUrl]);
+    /* ── Video playback for AOI Editor ── */
+    const editorVideoRef = useRef<HTMLVideoElement>(null);
+    const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+    const [videoDurationS, setVideoDurationS] = useState(0);
+    const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+    const seekEditorVideo = useCallback((time: number) => {
+        const video = editorVideoRef.current;
+        if (!video) return;
+        video.currentTime = time;
+        setVideoCurrentTime(time);
+    }, []);
+    const toggleEditorVideo = useCallback(() => {
+        const video = editorVideoRef.current;
+        if (!video) return;
+        if (video.paused) void video.play();
+        else video.pause();
+    }, []);
 
     /* ── Tabs filter ── */
     const tabs = useMemo(() => {
@@ -1053,6 +1055,7 @@ export const AttentionPredictionCard = ({
             x: pendingRect.x, y: pendingRect.y,
             width: pendingRect.w, height: pendingRect.h,
             source: 'manual',
+            ...(isVideo && videoDurationS > 0 ? { timeRanges: [{ startTime: videoCurrentTime, endTime: videoDurationS }] } : {}),
         });
         const updated = [...aoiList, aoi];
         setAoiList(updated);
@@ -1061,19 +1064,15 @@ export const AttentionPredictionCard = ({
         setPendingRect(null);
         setPendingLabel('');
         setSelectedAoiId(aoi.id);
-    }, [aoiList, pendingLabel, pendingRect, persistAois]);
+    }, [aoiList, pendingLabel, pendingRect, persistAois, isVideo, videoDurationS, videoCurrentTime]);
 
-    const videoDuration = useMemo(() => {
-        if (!isVideo || videoFrames.length === 0) return 0;
-        const lastTs = videoFrames[videoFrames.length - 1]?.timestamp ?? 0;
-        return lastTs + 2; // +2s for the interval after last frame
-    }, [isVideo, videoFrames]);
-
-    const handleAoiTimeRangeChange = useCallback((aoiId: string, timeRange: { startTime: number; endTime: number }) => {
-        const updated = aoiList.map(a => a.id === aoiId ? { ...a, timeRange } : a);
-        setAoiList(updated);
-        void persistAois(updated);
-    }, [aoiList, persistAois]);
+    const handleAoiRangesChange = useCallback((aoiId: string, timeRanges: AoiTimeRange[]) => {
+        setAoiList(prev => {
+            const next = prev.map(a => (a.id === aoiId ? { ...a, timeRanges } : a));
+            void persistAois(next);
+            return next;
+        });
+    }, [persistAois]);
 
     const handleGridPresetChange = useCallback((preset: { label: string; cols: number; rows: number }) => {
         setActiveGridPreset(preset.label);
@@ -1304,11 +1303,10 @@ export const AttentionPredictionCard = ({
     }, []);
 
     /* ── Derived flags ── */
-    const showHeatmapLayer = layers.heatmap && hasHeatmap;
+    const showHeatmapLayer = layers.heatmap && hasHeatmap && !isVideo;
     const showBaseImage = !showHeatmapLayer;
     const isAoiEditMode = activeTab === 'aoi-editor';
-    /** Effective image URL for the viewport — video AOI editor uses mid-frame thumbnail */
-    const viewportImageUrl = (isVideo && isAoiEditMode && videoThumbnailUrl) ? videoThumbnailUrl : imageUrl;
+    const viewportImageUrl = imageUrl;
     const showMapModeControls = hasHeatmap && (layers.heatmap || activeTab === 'heatmap');
     const heatmapBlur = isAoiEditMode ? Math.max(settings.blur, 10) : settings.blur;
     const heatmapOpacity = isAoiEditMode ? Math.max(settings.opacity, 40) : settings.opacity;
@@ -1585,7 +1583,7 @@ export const AttentionPredictionCard = ({
                         )}
 
                         {/* Image layout — unified viewport (also used for video AOI editor) */}
-                        {(!isVideo || (isVideo && activeTab === 'aoi-editor' && videoThumbnailUrl)) && (
+                        {(!isVideo || activeTab === 'aoi-editor') && (
                             <div className="flex h-full min-h-0 flex-1 items-center justify-center overflow-hidden">
                                 <TransformWrapper
                                     minScale={1}
@@ -1620,7 +1618,22 @@ export const AttentionPredictionCard = ({
                                             >
                                                 {showBaseImage && (
                                                     <>
-                                                        <img src={viewportImageUrl} alt={title} className={STIMULUS_MEDIA_FIT_FLEX_CLASS} />
+                                                        {isVideo ? (
+                                                            <video
+                                                                ref={editorVideoRef}
+                                                                src={imageUrl}
+                                                                muted
+                                                                playsInline
+                                                                preload="auto"
+                                                                className={STIMULUS_MEDIA_FIT_FLEX_CLASS}
+                                                                onLoadedMetadata={(event) => setVideoDurationS(event.currentTarget.duration)}
+                                                                onTimeUpdate={(event) => setVideoCurrentTime(event.currentTarget.currentTime)}
+                                                                onPlay={() => setIsVideoPlaying(true)}
+                                                                onPause={() => setIsVideoPlaying(false)}
+                                                            />
+                                                        ) : (
+                                                            <img src={viewportImageUrl} alt={title} className={STIMULUS_MEDIA_FIT_FLEX_CLASS} />
+                                                        )}
                                                         {isPredicting && (
                                                             <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none animate-pulse">
                                                                 <p className="text-white text-sm bg-black/60 px-4 py-2 rounded-lg">
@@ -1638,7 +1651,7 @@ export const AttentionPredictionCard = ({
                                                     </>
                                                 )}
 
-                                                {hasHeatmap && (
+                                                {hasHeatmap && !isVideo && (
                                                     <div
                                                         key={effectiveMapMode}
                                                         className={showHeatmapLayer ? 'block' : 'hidden'}
@@ -1679,6 +1692,7 @@ export const AttentionPredictionCard = ({
                                                 )}
 
                                                 {layers.manualAois && computedAois.map((aoi, i) => {
+                                                    if (isVideo && !isAoiActiveAt(aoi.timeRanges, videoCurrentTime)) return null;
                                                     const color = AOI_COLORS[i % AOI_COLORS.length];
                                                     if (isAoiEditMode) {
                                                         return (
@@ -1765,14 +1779,21 @@ export const AttentionPredictionCard = ({
                         />
                     )}
 
-                    {/* Video AOI timeline — only for manual AOIs, not grid presets */}
-                    {isVideo && aoiList.some(a => a.source !== 'imported-grid') && (activeTab === 'aoi-editor' || activeTab === 'heatmap') && videoDuration > 0 && (
-                        <div className="shrink-0 max-h-40 overflow-y-auto border-t border-gray-100">
+                    {isVideo && isAoiEditMode && (
+                        <div className="shrink-0 max-h-56 overflow-y-auto border-t border-gray-100">
                             <AoiTimelineBar
-                                aois={aoiList.filter(a => a.source !== 'imported-grid')}
-                                videoDuration={videoDuration}
-                                onChange={handleAoiTimeRangeChange}
-                                frameTimestamps={videoFrames.map(f => f.timestamp)}
+                                rows={aoiList
+                                    .map((aoi, index) => ({ aoi, color: AOI_COLORS[index % AOI_COLORS.length] }))
+                                    .filter(row => row.aoi.source !== 'imported-grid')}
+                                videoUrl={imageUrl}
+                                durationS={videoDurationS}
+                                currentTime={videoCurrentTime}
+                                isPlaying={isVideoPlaying}
+                                selectedAoiId={selectedAoiId}
+                                onSeek={seekEditorVideo}
+                                onTogglePlay={toggleEditorVideo}
+                                onSelect={setSelectedAoiId}
+                                onRangesChange={handleAoiRangesChange}
                             />
                         </div>
                     )}

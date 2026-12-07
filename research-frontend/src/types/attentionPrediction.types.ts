@@ -17,7 +17,7 @@ export interface ManualAOI {
     width: number;
     height: number;
     source?: ManualAoiSource;
-    timeRange?: AoiTimeRange;
+    timeRanges?: AoiTimeRange[];
 }
 
 export interface GridConfig {

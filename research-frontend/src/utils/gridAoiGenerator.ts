@@ -4,13 +4,11 @@ import type { ManualAOI } from '../types/attentionPrediction.types';
  * Generates a grid of ManualAOI items that evenly divide the frame.
  * @param cols - Number of columns (2-5)
  * @param rows - Number of rows (2-5)
- * @param videoDuration - Optional video duration in seconds; sets timeRange on each AOI
  * @returns ManualAOI[] with percentage-based coordinates (0-100)
  */
 export const generateGridAois = (
     cols: number,
     rows: number,
-    videoDuration?: number,
 ): ManualAOI[] => {
     const clampedCols = Math.max(2, Math.min(5, Math.round(cols)));
     const clampedRows = Math.max(2, Math.min(5, Math.round(rows)));
@@ -30,9 +28,6 @@ export const generateGridAois = (
                 width: cellWidth,
                 height: cellHeight,
                 source: 'imported-grid',
-                ...(videoDuration != null && videoDuration > 0
-                    ? { timeRange: { startTime: 0, endTime: videoDuration } }
-                    : {}),
             });
         }
     }

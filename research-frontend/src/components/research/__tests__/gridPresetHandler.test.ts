@@ -58,20 +58,6 @@ describe('Grid preset handler logic', () => {
         expect(totalArea).toBeCloseTo(10000);
     });
 
-    it('grid AOIs include timeRange when videoDuration provided', () => {
-        const aois = generateGridAois(3, 3, 30);
-        for (const aoi of aois) {
-            expect(aoi.timeRange).toEqual({ startTime: 0, endTime: 30 });
-        }
-    });
-
-    it('grid AOIs omit timeRange when no videoDuration', () => {
-        const aois = generateGridAois(3, 3);
-        for (const aoi of aois) {
-            expect(aoi.timeRange).toBeUndefined();
-        }
-    });
-
     it('switching presets is idempotent — same preset always gives same count', () => {
         const first = generateGridAois(5, 5);
         const second = generateGridAois(5, 5);
