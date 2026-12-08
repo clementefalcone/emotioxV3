@@ -21,13 +21,13 @@ function setupExecFile(durationStderr: string | null) {
     mockExecFile.mockImplementation((_cmd: any, args: any, cb: any) => {
         const argArr = args as string[];
 
-        // Duration probe call
+        // Duration probe call: ffmpeg exits 0 and prints the duration on stderr; the plain
+        // callback mock has no promisify.custom, like execFile under LiteSpeed lsnode
         if (argArr.includes('-f') && argArr.includes('null')) {
             if (durationStderr) {
-                const err = Object.assign(new Error('probe'), { stderr: durationStderr });
-                cb(err);
+                cb(null, '', durationStderr);
             } else {
-                cb(new Error('probe failed'));
+                cb(new Error('probe failed'), '', '');
             }
             return;
         }

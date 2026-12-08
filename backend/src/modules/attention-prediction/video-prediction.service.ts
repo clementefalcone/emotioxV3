@@ -665,6 +665,12 @@ export function findFfmpeg(pythonDir: string): string {
     return 'ffmpeg';
 }
 
+function readFfmpegStderr(ffmpeg: string, args: string[]): Promise<string> {
+    return new Promise((resolve) => {
+        execFile(ffmpeg, args, (_error, _stdout, stderr) => resolve(String(stderr ?? '')));
+    });
+}
+
 /**
  * Extract a single frame from a video at the midpoint. Returns path to a temp JPEG.
  * Caller must delete the file when done.
@@ -673,18 +679,14 @@ export async function extractVideoFrame(videoPath: string): Promise<string> {
     const pythonDir = path.resolve(__dirname, '../../../python-saliency');
     const ffmpeg = findFfmpeg(pythonDir);
 
-    // Get duration via ffprobe (or ffmpeg -i)
-    let durationS = 2; // fallback: grab frame at 1s
-    try {
-        // ffprobe might not exist; use ffmpeg -i which prints duration to stderr
-        const { stderr } = await execFileAsync(ffmpeg, [
-            '-i', videoPath, '-f', 'null', '-t', '0', '-',
-        ]).catch((err: { stderr?: string }) => ({ stderr: err.stderr || '' }));
-        const match = (stderr as string).match(/Duration:\s*(\d+):(\d+):(\d+)\.(\d+)/);
-        if (match) {
-            durationS = parseInt(match[1]) * 3600 + parseInt(match[2]) * 60 + parseInt(match[3]) + parseInt(match[4]) / 100;
-        }
-    } catch { /* use fallback */ }
+    let durationS = 2;
+    const probeStderr = await readFfmpegStderr(ffmpeg, ['-i', videoPath, '-f', 'null', '-t', '0', '-']);
+    const match = probeStderr.match(/Duration:\s*(\d+):(\d+):(\d+)\.(\d+)/);
+    if (match) {
+        durationS = parseInt(match[1]) * 3600 + parseInt(match[2]) * 60 + parseInt(match[3]) + parseInt(match[4]) / 100;
+    } else {
+        console.error(JSON.stringify({ event: 'video_duration_probe_failed', videoPath, ffmpeg, stderrTail: probeStderr.slice(-400) }));
+    }
 
     const seekTo = Math.max(0, durationS / 2);
     const outPath = videoPath + '.thumb.jpg';
