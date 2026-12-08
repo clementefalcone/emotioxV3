@@ -20,6 +20,20 @@ export interface ManualAoiInput {
     y: number;
     width: number;
     height: number;
+    timeRanges?: Array<{ startTime: number; endTime: number }>;
+    attentionPercent?: number;
+}
+
+export interface AttentionSpreadSegment {
+    startS: number;
+    endS: number;
+    regionCount: number;
+    areaPercent: number;
+}
+
+export interface AnalysisPromptContext {
+    manualAois?: ManualAoiInput[];
+    attentionSpread?: AttentionSpreadSegment[];
 }
 
 // ─── Config ─────────────────────────────────────────────────────────
@@ -44,14 +58,16 @@ let activeSystemPrompt = DEFAULT_ATTENTION_PROMPT;
 const buildUserPrompt = (
     heatmapSummary: string,
     fileName: string,
-    profile?: AnalysisProfile,
-    manualAois?: ManualAoiInput[],
+    profile: AnalysisProfile | undefined,
+    { manualAois, attentionSpread }: AnalysisPromptContext,
 ): string => {
     const profileContext = profile ? buildProfileContext(profile) : '';
     const manualAoiBlock = manualAois?.length ? formatManualAoisForPrompt(manualAois) : '';
+    const attentionSpreadBlock = attentionSpread?.length ? formatAttentionSpreadForPrompt(attentionSpread) : '';
     return `Analyze this image for visual attention patterns. The image is from a UX research study file "${fileName}".
 ${profileContext}
 ${manualAoiBlock}
+${attentionSpreadBlock}
 A computational saliency model (TranSalNet) has already generated attention data. Here are the top attention hotspots (coordinates as percentage of image width/height, value 0-1 = attention intensity):
 
 ${heatmapSummary}
@@ -172,13 +188,52 @@ export const formatManualAoisForPrompt = (aois: ManualAoiInput[]): string => {
     const lines = aois.map(
         (a, i) =>
             `  ${i + 1}. "${a.label}" — x=${a.x.toFixed(1)}%, y=${a.y.toFixed(1)}%, ` +
-            `width=${a.width.toFixed(1)}%, height=${a.height.toFixed(1)}%`,
+            `width=${a.width.toFixed(1)}%, height=${a.height.toFixed(1)}%` +
+            (a.timeRanges?.length ? `, on screen ${a.timeRanges.map(r => `${r.startTime.toFixed(1)}–${r.endTime.toFixed(1)}s`).join(', ')}` : '') +
+            (a.attentionPercent !== undefined ? `, predicted attention share while on screen ${a.attentionPercent.toFixed(1)}%` : ''),
     );
     return `
 USER-DEFINED AOIs (authoritative — align autoAois to these regions when possible; use the same labels when they match):
 ${lines.join('\n')}
 When manual AOIs are provided, prefer their labels and bounding boxes for autoAois unless the image clearly contradicts them — then explain the discrepancy in the AOI description.
 `;
+};
+
+export const formatAttentionSpreadForPrompt = (segments: AttentionSpreadSegment[]): string => {
+    const lines = segments.map(
+        (segment) => `  ${segment.startS.toFixed(1)}–${segment.endS.toFixed(1)}s: ${segment.regionCount.toFixed(1)} salient regions, ${segment.areaPercent.toFixed(1)}% of the frame salient`,
+    );
+    return `
+VIDEO ATTENTION SPREAD (the image above is one frame of a video; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
+${lines.join('\n')}
+Fewer salient regions means attention concentrated on one element; more regions means attention distributed. Research on stimulus saliency reports a modest association between a single dominant region and higher arousal, and between multiple regions and lower arousal; valence is weakly related. Treat this as a hypothesis to combine with the scene semantics, never as a measured emotion, and say so when you use it.
+`;
+};
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+const parseTimeRanges = (raw: unknown): ManualAoiInput['timeRanges'] => {
+    if (!Array.isArray(raw)) return undefined;
+    const ranges = raw
+        .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
+        .filter((r) => isFiniteNumber(r.startTime) && isFiniteNumber(r.endTime) && (r.startTime as number) < (r.endTime as number))
+        .map((r) => ({ startTime: r.startTime as number, endTime: r.endTime as number }))
+        .slice(0, 50);
+    return ranges.length > 0 ? ranges : undefined;
+};
+
+export const parseAttentionSpread = (raw: unknown): AttentionSpreadSegment[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null)
+        .filter((s) => [s.startS, s.endS, s.regionCount, s.areaPercent].every(isFiniteNumber))
+        .map((s) => ({
+            startS: s.startS as number,
+            endS: s.endS as number,
+            regionCount: Math.max(0, s.regionCount as number),
+            areaPercent: Math.max(0, Math.min(100, s.areaPercent as number)),
+        }))
+        .slice(0, 24);
 };
 
 /**
@@ -190,13 +245,18 @@ export const parseManualAois = (raw: unknown): ManualAoiInput[] => {
     if (!Array.isArray(raw)) return [];
     return raw
         .filter((a): a is Record<string, unknown> => typeof a === 'object' && a !== null)
-        .map((a) => ({
-            label: String(a.label ?? 'Zone'),
-            x: Number(a.x) || 0,
-            y: Number(a.y) || 0,
-            width: Number(a.width) || 2,
-            height: Number(a.height) || 2,
-        }))
+        .map((a) => {
+            const timeRanges = parseTimeRanges(a.timeRanges);
+            return {
+                label: String(a.label ?? 'Zone'),
+                x: Number(a.x) || 0,
+                y: Number(a.y) || 0,
+                width: Number(a.width) || 2,
+                height: Number(a.height) || 2,
+                ...(timeRanges ? { timeRanges } : {}),
+                ...(isFiniteNumber(a.attentionPercent) ? { attentionPercent: Math.max(0, Math.min(100, a.attentionPercent)) } : {}),
+            };
+        })
         .slice(0, 20);
 };
 
@@ -779,7 +839,7 @@ export const analyzeAttentionWithAI = async (
     fileName: string,
     profile?: AnalysisProfile,
     customPrompt?: string,
-    manualAois?: ManualAoiInput[],
+    promptContext: AnalysisPromptContext = {},
 ): Promise<AiAnalysisResult> => {
     if (!hasGemini() && !hasOpenAI()) {
         throw new Error('No AI API key configured (GEMINI_API_KEY or OPENAI_API_KEY)');
@@ -794,7 +854,7 @@ export const analyzeAttentionWithAI = async (
 
     const { base64, mimeType } = await imageToBase64(imagePath);
     const heatmapSummary = summarizeHeatmap(heatmapData);
-    const userPrompt = buildUserPrompt(heatmapSummary, fileName, profile, manualAois);
+    const userPrompt = buildUserPrompt(heatmapSummary, fileName, profile, promptContext);
 
     let result: AiAnalysisResult;
 

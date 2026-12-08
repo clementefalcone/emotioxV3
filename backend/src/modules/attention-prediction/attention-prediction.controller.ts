@@ -18,7 +18,7 @@ import {
     suppressWhitespaceSaliency,
     modulateIntensityByAoiProximity,
 } from './attention-prediction.service';
-import { analyzeAttentionWithAI, generateHybridSaliency, parseManualAois, type ManualAoiInput } from './ai-analysis.service';
+import { analyzeAttentionWithAI, generateHybridSaliency, parseAttentionSpread, parseManualAois, type ManualAoiInput } from './ai-analysis.service';
 import { getMediaPath } from '../../config/local-storage';
 import { predictVideoFrames, predictVideoFramesTased, renderVideoHeatmap, extractVideoFrame } from './video-prediction.service';
 import { isTasedServiceAvailable } from './tased-client';
@@ -537,7 +537,10 @@ export const handleAttentionPredictionRoutes = async (
                         fileName,
                         profile,
                         customPrompt,
-                        manualAois.length > 0 ? manualAois : undefined,
+                        {
+                            manualAois: manualAois.length > 0 ? manualAois : undefined,
+                            attentionSpread: parseAttentionSpread(requestBody.attentionSpread),
+                        },
                     );
 
                     // Save result

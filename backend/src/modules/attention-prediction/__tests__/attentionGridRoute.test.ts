@@ -16,7 +16,7 @@ vi.mock('../../research/research-access', () => ({
     researchAccessFor: (httpMethod: string) => (httpMethod === 'GET' ? 'read' : 'write'),
     researchNotFound: vi.fn((researchId: string) => ({ statusCode: 404, body: `Research ${researchId} not found`, headers: {} })),
 }));
-vi.mock('../ai-analysis.service', () => ({ analyzeAttentionWithAI: vi.fn(), generateHybridSaliency: vi.fn(), parseManualAois: vi.fn() }));
+vi.mock('../ai-analysis.service', () => ({ analyzeAttentionWithAI: vi.fn(), generateHybridSaliency: vi.fn(), parseManualAois: vi.fn(), parseAttentionSpread: vi.fn() }));
 vi.mock('../video-prediction.service', () => ({ predictVideoFrames: vi.fn(), predictVideoFramesTased: vi.fn(), renderVideoHeatmap: vi.fn(), extractVideoFrame: vi.fn() }));
 
 import { handleAttentionPredictionRoutes } from '../attention-prediction.controller';
