@@ -830,3 +830,10 @@ export function anchorGazeRoutesToHeatmap(
         fixations: anchorGazePathToHeatmap(route.fixations, heatmapData),
     }));
 }
+
+export function isPredictionRunning(stimulus: { predictionStartedAt?: string; processedAt?: string; predictionErrorAt?: string }): boolean {
+    if (!stimulus.predictionStartedAt) return false;
+    const startedAt = Date.parse(stimulus.predictionStartedAt);
+    const finishedAt = Math.max(Date.parse(stimulus.processedAt ?? '') || 0, Date.parse(stimulus.predictionErrorAt ?? '') || 0);
+    return startedAt > finishedAt;
+}

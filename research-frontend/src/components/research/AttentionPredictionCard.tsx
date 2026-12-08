@@ -742,6 +742,7 @@ interface AttentionPredictionCardProps {
     isPredicting?: boolean;
     predictElapsed?: number;
     predictionError?: string;
+    predictionStartedAt?: string;
     initialTab?: TabId;
     workflowFocusTab?: TabId;
     onWorkflowFocusTabHandled?: () => void;
@@ -790,6 +791,7 @@ export const AttentionPredictionCard = ({
     isPredicting = false,
     predictElapsed = 0,
     predictionError,
+    predictionStartedAt,
     initialTab,
     workflowFocusTab,
     onWorkflowFocusTabHandled,
@@ -1410,6 +1412,12 @@ export const AttentionPredictionCard = ({
                 {showLegacyHeatmapBanner && (
                     <div className="mx-4 mt-3 px-3 py-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md">
                         Legacy heatmap data — use "Regenerate heatmap" to get a refined map with precise hotspots.
+                    </div>
+                )}
+
+                {predictionStartedAt && !videoProgress && (
+                    <div className="mx-4 mt-3 px-3 py-2 text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-md">
+                        Generating the heatmap since {new Date(predictionStartedAt).toLocaleTimeString()}. Long videos can take over an hour; reload the page later to see the result.
                     </div>
                 )}
 

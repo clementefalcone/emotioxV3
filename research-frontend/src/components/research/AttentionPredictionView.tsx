@@ -20,6 +20,7 @@ import {
     canRunPredictionGate,
     isLegacyAttentionStimulus,
     isNewAttentionStimulus,
+    isPredictionRunning,
     type AttentionPredictionTabId,
 } from '../../utils/attentionPrediction.utils';
 import { cn } from '../../lib/utils';
@@ -53,6 +54,7 @@ interface StimulusItem {
     processedAt?: string;
     predictionError?: string;
     predictionErrorAt?: string;
+    predictionStartedAt?: string;
     /** Video stimulus: true when the original file is a video */
     isVideo?: boolean;
     /** Per-frame predictions for video stimuli */
@@ -772,6 +774,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                             isPredicting={isPredicting}
                             predictElapsed={predictElapsed}
                             predictionError={activeStimulus.predictionError}
+                            predictionStartedAt={isPredictionRunning(activeStimulus) ? activeStimulus.predictionStartedAt : undefined}
                             initialTab={isNewStimulus ? 'aoi-editor' : undefined}
                             workflowFocusTab={workflowFocusTab}
                             onWorkflowFocusTabHandled={() => setWorkflowFocusTab(undefined)}
