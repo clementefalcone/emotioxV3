@@ -57,6 +57,7 @@ import { StimulusFullscreenModal } from './StimulusFullscreenModal';
 import type { VideoFrameData } from './VideoFrameScrubber';
 import { computeAoiGridShare, isAoiActiveAt } from '../../utils/aoiTimeRanges';
 import { useAttentionGrid } from '../../hooks/useAttentionGrid';
+import { AttentionSpreadChart } from './AttentionSpreadChart';
 import type { AoiTimeRange } from '../../types/attentionPrediction.types';
 
 /* ─── Constants ─── */
@@ -940,6 +941,14 @@ export const AttentionPredictionCard = ({
         video.currentTime = time;
         setVideoCurrentTime(time);
     }, []);
+    const heatmapVideoRef = useRef<HTMLVideoElement>(null);
+    const [heatmapVideoTime, setHeatmapVideoTime] = useState(0);
+    const seekHeatmapVideo = useCallback((time: number) => {
+        const video = heatmapVideoRef.current;
+        if (!video) return;
+        video.currentTime = time;
+        setHeatmapVideoTime(time);
+    }, []);
     const toggleEditorVideo = useCallback(() => {
         const video = editorVideoRef.current;
         if (!video) return;
@@ -1580,7 +1589,9 @@ export const AttentionPredictionCard = ({
                                     />
                                     {activeTab === 'heatmap' && heatmapVideoUrl && (
                                         <video
+                                            ref={heatmapVideoRef}
                                             src={resolveMediaUrl(heatmapVideoUrl)}
+                                            onTimeUpdate={(event) => setHeatmapVideoTime(event.currentTarget.currentTime)}
                                             controls
                                             muted
                                             playsInline
@@ -1600,6 +1611,9 @@ export const AttentionPredictionCard = ({
                                         />
                                     )}
                             </div>
+                        )}
+                        {isVideo && activeTab === 'heatmap' && heatmapVideoUrl && attentionGrid && (
+                            <AttentionSpreadChart grid={attentionGrid} currentTime={heatmapVideoTime} onSeek={seekHeatmapVideo} />
                         )}
 
                         {/* Image layout — unified viewport (also used for video AOI editor) */}
