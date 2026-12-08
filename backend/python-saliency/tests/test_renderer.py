@@ -293,6 +293,17 @@ class TestProcessFrame:
         assert meta.timestamp == 1.5
         assert len(meta.cells) == 9
 
+    def test_attention_is_196_row_major_bytes(self, bgr_frame, mock_extractor):
+        _, _, _, meta = process_frame(bgr_frame, mock_extractor, RenderConfig(), 0.0)
+        assert len(meta.attention) == 196
+        assert meta.attention[0] == 255
+        assert meta.attention[-1] == 0
+        assert all(0 <= v <= 255 for v in meta.attention)
+
+    def test_attention_follows_vertical_flip(self, bgr_frame, mock_extractor):
+        _, _, _, meta = process_frame(bgr_frame, mock_extractor, RenderConfig(flip_heatmap_v=True), 0.0)
+        assert meta.attention[0] < meta.attention[13 * 14]
+
     def test_cells_sum_to_100(self, bgr_frame, mock_extractor):
         config = RenderConfig()
         _, _, _, meta = process_frame(bgr_frame, mock_extractor, config, 0.0)

@@ -144,6 +144,11 @@ def main() -> None:
             {"timestamp": fr.timestamp, "cells": [asdict(c) for c in fr.cells]}
             for fr in result.frame_results
         ],
+        "sample_interval_s": max(1, round(result.fps * args.sample)) / max(result.fps, 1.0),
+        "attention_frames": [
+            {"t": fr.timestamp, "v": list(fr.attention)}
+            for fr in result.frame_results if fr.attention
+        ],
     }
     sys.stdout.write(json.dumps(meta))
 

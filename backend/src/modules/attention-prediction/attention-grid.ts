@@ -75,6 +75,22 @@ export const deleteAttentionGrid = async (researchId: string, mediaId: string): 
     await fs.promises.rm(getMediaPath(buildAttentionGridPath(researchId, mediaId)), { force: true });
 };
 
+export const writeAttentionGridFile = async (
+    researchId: string,
+    mediaId: string,
+    grid: AttentionGrid,
+): Promise<Omit<StoredAttentionGrid, 'processedAt'>> => {
+    const attentionGridPath = buildAttentionGridPath(researchId, mediaId);
+    const absolutePath = getMediaPath(attentionGridPath);
+    ensureDirectoryExists(absolutePath);
+    await fs.promises.writeFile(absolutePath, JSON.stringify(grid));
+    return {
+        attentionGridUrl: getMediaUrl(attentionGridPath),
+        attentionGridPath,
+        attentionGridMeta: { durationS: grid.durationS, intervalS: grid.intervalS, frameCount: grid.frames.length },
+    };
+};
+
 export const storeAttentionGrid = async (
     researchId: string,
     mediaId: string,
@@ -85,15 +101,8 @@ export const storeAttentionGrid = async (
     const stimuli = Array.isArray(config.stimuli) ? (config.stimuli as Array<Record<string, unknown>>) : [];
     if (!stimuli.some((stimulus) => stimulus.mediaId === mediaId)) return undefined;
 
-    const attentionGridPath = buildAttentionGridPath(researchId, mediaId);
-    const absolutePath = getMediaPath(attentionGridPath);
-    ensureDirectoryExists(absolutePath);
-    await fs.promises.writeFile(absolutePath, JSON.stringify(grid));
-
     const stored: StoredAttentionGrid = {
-        attentionGridUrl: getMediaUrl(attentionGridPath),
-        attentionGridPath,
-        attentionGridMeta: { durationS: grid.durationS, intervalS: grid.intervalS, frameCount: grid.frames.length },
+        ...(await writeAttentionGridFile(researchId, mediaId, grid)),
         processedAt: new Date().toISOString(),
     };
     const updatedStimuli = stimuli.map((stimulus) => (stimulus.mediaId === mediaId ? { ...stimulus, ...stored } : stimulus));

@@ -39,6 +39,7 @@ class FrameResult:
 
     timestamp: float
     cells: tuple[GridCell, ...]
+    attention: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -128,6 +129,11 @@ def normalize(arr: np.ndarray) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # Pure: heatmap
 # ---------------------------------------------------------------------------
+
+def to_attention_bytes(attention: np.ndarray) -> tuple[int, ...]:
+    """Min-max scale to 0-255 ints, row-major (attention-grid-v1 cell order)."""
+    return tuple(int(v) for v in np.rint(normalize(attention) * 255).astype(np.uint8).ravel())
+
 
 def build_heatmap(
     attention: np.ndarray,
@@ -316,6 +322,7 @@ def process_frame(
 
     # grid
     cells = compute_grid_cells(attention_resized, config.grid_rows, config.grid_cols)
+    attention_bytes = to_attention_bytes(np.ascontiguousarray(flip(attention, 0)) if config.flip_heatmap_v else attention)
 
     # compose: overlay then grid
     alpha = config.overlay_alpha
@@ -324,7 +331,7 @@ def process_frame(
 
     # side by side
     combined = np.hstack((frame, overlay))
-    return combined, overlay, heatmap, FrameResult(timestamp=timestamp, cells=cells)
+    return combined, overlay, heatmap, FrameResult(timestamp=timestamp, cells=cells, attention=attention_bytes)
 
 
 # ---------------------------------------------------------------------------

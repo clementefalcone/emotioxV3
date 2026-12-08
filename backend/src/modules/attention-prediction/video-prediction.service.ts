@@ -17,6 +17,7 @@ import {
 import { type AnalysisProfile } from './ai-analysis.service';
 import { getMediaPath, getMediaUrl } from '../../config/local-storage';
 import type { VideoJobEvent } from './video-prediction-jobs';
+import { ATTENTION_GRID_SIZE, ATTENTION_GRID_VERSION, type AttentionGrid } from './attention-grid';
 import { predictWithTased, renderVideo as renderVideoClient, type TasedResult, type RenderVideoResult, type RenderVideoInput } from './tased-client';
 import path from 'node:path';
 import os from 'node:os';
@@ -629,6 +630,7 @@ export interface VideoRenderHeatmapResult {
     overlayOnlyUrl: string;
     /** Per-frame grid metadata */
     gridMetadata: RenderVideoResult['frames'];
+    attentionGrid: AttentionGrid;
     durationS: number;
     fps: number;
     totalFrames: number;
@@ -815,7 +817,7 @@ async function renderDownscaledVideo(
 
     console.error(`[renderVideoHeatmap] Spawning: ${venvPython} ${args.join(' ')}`);
 
-    const result = await new Promise<RenderVideoResult>((resolve, reject) => {
+    const result = await new Promise<RenderVideoResult & { attentionGrid: AttentionGrid }>((resolve, reject) => {
         const proc = spawn(venvPython, args, { cwd: pythonDir, stdio: ['ignore', 'pipe', 'pipe'] });
 
         let stdout = '';
@@ -850,6 +852,13 @@ async function renderDownscaledVideo(
                     totalFrames: parsed.total_frames,
                     processedFrames: parsed.processed_frames,
                     frames: parsed.frames,
+                    attentionGrid: {
+                        version: ATTENTION_GRID_VERSION,
+                        durationS: parsed.duration_s,
+                        intervalS: parsed.sample_interval_s,
+                        gridSize: ATTENTION_GRID_SIZE,
+                        frames: parsed.attention_frames,
+                    },
                 });
             } catch (e) {
                 reject(new Error(`render_cli.py failed (code ${code}): ${stderr.slice(-500)}`));
@@ -879,6 +888,7 @@ async function renderDownscaledVideo(
         heatmapVideoUrl: getMediaUrl(outputRelative),
         overlayOnlyUrl: getMediaUrl(overlayOnlyRelative),
         gridMetadata: result.frames,
+        attentionGrid: result.attentionGrid,
         durationS: result.durationS,
         fps: result.fps,
         totalFrames: result.totalFrames,

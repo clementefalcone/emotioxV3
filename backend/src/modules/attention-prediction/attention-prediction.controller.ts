@@ -26,7 +26,7 @@ import { registerJob, broadcastProgress, removeJob, findProcessingJobId } from '
 import pool from '../../config/database';
 import crypto from 'crypto';
 import { canAccessResearch, researchAccessFor, researchNotFound } from '../research/research-access';
-import { deleteAttentionGrid, parseAttentionGrid, storeAttentionGrid } from './attention-grid';
+import { deleteAttentionGrid, parseAttentionGrid, storeAttentionGrid, writeAttentionGridFile } from './attention-grid';
 
 /**
  * Runs the unified hybrid prediction pipeline:
@@ -910,6 +910,7 @@ async function runDinoRender(
     );
 
     return {
+        ...(await writeAttentionGridFile(researchId, videoMediaId, result.attentionGrid)),
         isVideo: true,
         heatmapVideoUrl: result.heatmapVideoUrl,
         overlayOnlyUrl: result.overlayOnlyUrl,
