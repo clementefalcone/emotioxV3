@@ -31,10 +31,32 @@ export interface AttentionSpreadSegment {
     areaPercent: number;
 }
 
+export interface AttentionMoment extends AttentionSpreadSegment {
+    pattern: 'concentrated' | 'distributed';
+}
+
+export interface AttentionMomentFrame extends AttentionMoment {
+    imagePath: string;
+}
+
 export interface AnalysisPromptContext {
     manualAois?: ManualAoiInput[];
     attentionSpread?: AttentionSpreadSegment[];
+    momentFrames?: AttentionMomentFrame[];
 }
+
+const MOMENTS_PER_PATTERN = 2;
+
+export const selectAttentionMoments = (segments: AttentionSpreadSegment[]): AttentionMoment[] => {
+    const byRegions = [...segments].sort((a, b) => a.regionCount - b.regionCount);
+    const concentrated = byRegions.slice(0, MOMENTS_PER_PATTERN);
+    const concentratedCeiling = concentrated.length > 0 ? concentrated[concentrated.length - 1].regionCount : Infinity;
+    const distributed = byRegions.slice(MOMENTS_PER_PATTERN).filter((segment) => segment.regionCount > concentratedCeiling).slice(-MOMENTS_PER_PATTERN);
+    return [
+        ...concentrated.map((segment) => ({ ...segment, pattern: 'concentrated' as const })),
+        ...distributed.map((segment) => ({ ...segment, pattern: 'distributed' as const })),
+    ].sort((a, b) => a.startS - b.startS);
+};
 
 // ─── Config ─────────────────────────────────────────────────────────
 
@@ -50,7 +72,9 @@ export const DEFAULT_ATTENTION_PROMPT = `You are an expert in visual attention a
 
 You combine saliency map data (from a computational model) with your visual analysis expertise to produce structured, precise reports.
 
-Always respond with valid JSON matching the exact schema provided. All coordinate values must be percentages (0-100) relative to the image dimensions. ALWAYS respond in Spanish (español): all labels, descriptions, recommendations, summaries, flow paths, leak areas, gaze path labels, neuro-insight findings, brand recommendations, and methodology text MUST be written in Spanish.`;
+Always respond with valid JSON matching the exact schema provided. All coordinate values must be percentages (0-100) relative to the image dimensions.`;
+
+const SPANISH_OUTPUT_RULE = 'ALWAYS respond in Spanish (español): every text value in the JSON (labels, descriptions, recommendations, summaries, flow paths, leak areas, gaze path labels, neuro-insight findings, brand recommendations, video attention interpretations and methodology) MUST be written in Spanish. Keep JSON keys and enum values in English.';
 
 /** Active system prompt — uses custom if set, default otherwise */
 let activeSystemPrompt = DEFAULT_ATTENTION_PROMPT;
@@ -59,11 +83,11 @@ const buildUserPrompt = (
     heatmapSummary: string,
     fileName: string,
     profile: AnalysisProfile | undefined,
-    { manualAois, attentionSpread }: AnalysisPromptContext,
+    { manualAois, attentionSpread, momentFrames }: AnalysisPromptContext,
 ): string => {
     const profileContext = profile ? buildProfileContext(profile) : '';
     const manualAoiBlock = manualAois?.length ? formatManualAoisForPrompt(manualAois) : '';
-    const attentionSpreadBlock = attentionSpread?.length ? formatAttentionSpreadForPrompt(attentionSpread) : '';
+    const attentionSpreadBlock = attentionSpread?.length ? formatAttentionSpreadForPrompt(attentionSpread, momentFrames ?? []) : '';
     return `Analyze this image for visual attention patterns. The image is from a UX research study file "${fileName}".
 ${profileContext}
 ${manualAoiBlock}
@@ -73,6 +97,7 @@ A computational saliency model (TranSalNet) has already generated attention data
 ${heatmapSummary}
 
 Using both the image content and the saliency data above, provide a comprehensive visual attention analysis.
+${SPANISH_OUTPUT_RULE}
 
 Return a JSON object with exactly this structure:
 {
@@ -199,15 +224,20 @@ When manual AOIs are provided, prefer their labels and bounding boxes for autoAo
 `;
 };
 
-export const formatAttentionSpreadForPrompt = (segments: AttentionSpreadSegment[]): string => {
+export const formatAttentionSpreadForPrompt = (segments: AttentionSpreadSegment[], moments: AttentionMoment[]): string => {
     const lines = segments.map(
         (segment) => `  ${segment.startS.toFixed(1)}–${segment.endS.toFixed(1)}s: ${segment.regionCount.toFixed(1)} salient regions, ${segment.areaPercent.toFixed(1)}% of the frame salient`,
     );
+    const momentLines = moments.map(
+        (moment, index) => `  Moment ${index + 1} (image ${index + 2}): ${moment.startS.toFixed(1)}–${moment.endS.toFixed(1)}s, attention ${moment.pattern} (${moment.regionCount.toFixed(1)} salient regions)`,
+    );
     return `
-VIDEO ATTENTION SPREAD (the image above is one frame of a video; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
+VIDEO ATTENTION SPREAD (image 1 is the video midpoint frame; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
 ${lines.join('\n')}
-Fewer salient regions means attention concentrated on one element; more regions means attention distributed. Research on stimulus saliency reports a modest association between a single dominant region and higher arousal, and between multiple regions and lower arousal; valence is weakly related. Treat this as a hypothesis to combine with the scene semantics, never as a measured emotion, and say so when you use it.
-Add a top-level key "videoAttention" to the JSON: {"summary": "2-3 sentences on how attention concentrates or spreads over the video and what that suggests, phrased as a hypothesis", "moments": [{"startS": 0, "endS": 19.6, "pattern": "concentrated" | "distributed", "interpretation": "why, using the AOIs on screen then"}]} with 2 to 5 of the most notable segments above, copying their start and end seconds.
+Fewer salient regions means attention concentrated on one element; more regions means attention distributed. Research on stimulus saliency reports a modest association between a single dominant region and higher arousal, and between multiple regions and lower arousal; valence is weakly related. Treat this as a hypothesis to combine with the scene semantics, never as a measured emotion.
+${momentLines.length > 0 ? `The following moments were selected from the data and their patterns are already decided; do not reclassify them. The images after image 1 are frames from the middle of each moment:
+${momentLines.join('\n')}
+Add a top-level key "videoAttention" to the JSON: {"summary": "2-3 sentences, phrased as a hypothesis, on how attention concentrates or spreads over the video", "moments": [{"moment": 1, "interpretation": "what is on screen in that moment's image and why it concentrates or spreads attention"}]} with one entry per moment listed above, describing only what its image shows.` : ''}
 `;
 };
 
@@ -271,9 +301,13 @@ const imageToBase64 = async (imagePath: string): Promise<{ base64: string; mimeT
 
 // ─── Gemini provider ────────────────────────────────────────────────
 
+interface EncodedImage {
+    base64: string;
+    mimeType: string;
+}
+
 const analyzeWithGemini = async (
-    base64: string,
-    mimeType: string,
+    images: EncodedImage[],
     userPrompt: string,
     fileName: string
 ): Promise<AiAnalysisResult> => {
@@ -292,7 +326,7 @@ const analyzeWithGemini = async (
     });
 
     const result = await model.generateContent([
-        { inlineData: { data: base64, mimeType } },
+        ...images.map(({ base64, mimeType }) => ({ inlineData: { data: base64, mimeType } })),
         { text: userPrompt },
     ]);
 
@@ -302,13 +336,11 @@ const analyzeWithGemini = async (
 // ─── OpenAI provider (fallback) ─────────────────────────────────────
 
 const analyzeWithOpenAI = async (
-    base64: string,
-    mimeType: string,
+    images: EncodedImage[],
     userPrompt: string,
     fileName: string
 ): Promise<AiAnalysisResult> => {
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || '' });
-    const dataUri = `data:${mimeType};base64,${base64}`;
 
     console.log(`[AI Analysis] Trying OpenAI (${OPENAI_MODEL}) for "${fileName}"...`);
 
@@ -321,7 +353,7 @@ const analyzeWithOpenAI = async (
             {
                 role: 'user',
                 content: [
-                    { type: 'image_url', image_url: { url: dataUri, detail: 'high' } },
+                    ...images.map(({ base64, mimeType }) => ({ type: 'image_url' as const, image_url: { url: `data:${mimeType};base64,${base64}`, detail: 'high' as const } })),
                     { type: 'text', text: userPrompt },
                 ],
             },
@@ -810,32 +842,27 @@ const anchorGazePathToHeatmap = (
     });
 };
 
-const VIDEO_ATTENTION_PATTERNS: Record<string, 'concentrated' | 'distributed'> = {
-    concentrated: 'concentrated',
-    distributed: 'distributed',
-};
-const MAX_VIDEO_ATTENTION_MOMENTS = 6;
-
-export const sanitizeVideoAttention = (raw: unknown): AiAnalysisResult['videoAttention'] => {
-    if (typeof raw !== 'object' || raw === null) return undefined;
-    const { summary, moments } = raw as { summary?: unknown; moments?: unknown };
+export const sanitizeVideoAttention = (raw: unknown, moments: AttentionMoment[]): AiAnalysisResult['videoAttention'] => {
+    if (typeof raw !== 'object' || raw === null || moments.length === 0) return undefined;
+    const { summary, moments: rawMoments } = raw as { summary?: unknown; moments?: unknown };
     if (typeof summary !== 'string' || !summary.trim()) return undefined;
-    const validMoments = (Array.isArray(moments) ? moments : [])
-        .filter((m): m is Record<string, unknown> => typeof m === 'object' && m !== null)
-        .filter((m) => isFiniteNumber(m.startS) && isFiniteNumber(m.endS) && typeof m.interpretation === 'string' && typeof m.pattern === 'string' && m.pattern in VIDEO_ATTENTION_PATTERNS)
-        .map((m) => ({
-            startS: m.startS as number,
-            endS: m.endS as number,
-            pattern: VIDEO_ATTENTION_PATTERNS[m.pattern as string],
-            interpretation: m.interpretation as string,
-        }))
-        .slice(0, MAX_VIDEO_ATTENTION_MOMENTS);
-    return { summary: summary.trim(), moments: validMoments };
+    const interpretations = new Map(
+        (Array.isArray(rawMoments) ? rawMoments : [])
+            .filter((m): m is Record<string, unknown> => typeof m === 'object' && m !== null)
+            .filter((m) => Number.isInteger(m.moment) && typeof m.interpretation === 'string' && m.interpretation.trim() !== '')
+            .map((m) => [m.moment as number, (m.interpretation as string).trim()]),
+    );
+    const merged = moments.flatMap((moment, index) => {
+        const interpretation = interpretations.get(index + 1);
+        return interpretation ? [{ startS: moment.startS, endS: moment.endS, pattern: moment.pattern, interpretation }] : [];
+    });
+    return { summary: summary.trim(), moments: merged };
 };
 
 const sanitizeAiAnalysisResult = (
     result: AiAnalysisResult,
-    heatmapData: Array<{ x: number; y: number; value: number }> = [],
+    heatmapData: Array<{ x: number; y: number; value: number }>,
+    moments: AttentionMoment[],
 ): AiAnalysisResult => {
     const autoAois = Array.isArray(result.autoAois)
         ? result.autoAois.map(sanitizeAutoAoi)
@@ -852,7 +879,7 @@ const sanitizeAiAnalysisResult = (
         }))
         : result.gazePathRoutes;
 
-    const videoAttention = sanitizeVideoAttention(result.videoAttention);
+    const videoAttention = sanitizeVideoAttention(result.videoAttention, moments);
     return { ...result, autoAois, gazePath, gazePathRoutes, videoAttention };
 };
 
@@ -877,7 +904,8 @@ export const analyzeAttentionWithAI = async (
     // Set active prompt for this analysis run
     activeSystemPrompt = (customPrompt && customPrompt.trim()) || DEFAULT_ATTENTION_PROMPT;
 
-    const { base64, mimeType } = await imageToBase64(imagePath);
+    const momentFrames = promptContext.momentFrames ?? [];
+    const images = await Promise.all([imagePath, ...momentFrames.map((frame) => frame.imagePath)].map(imageToBase64));
     const heatmapSummary = summarizeHeatmap(heatmapData);
     const userPrompt = buildUserPrompt(heatmapSummary, fileName, profile, promptContext);
 
@@ -886,17 +914,17 @@ export const analyzeAttentionWithAI = async (
     // Try Gemini first (cheaper), fall back to OpenAI
     if (hasGemini()) {
         try {
-            result = await analyzeWithGemini(base64, mimeType, userPrompt, fileName);
+            result = await analyzeWithGemini(images, userPrompt, fileName);
         } catch (geminiErr) {
             console.warn('[AI Analysis] Gemini failed, falling back to OpenAI:', geminiErr instanceof Error ? geminiErr.message : geminiErr);
             if (!hasOpenAI()) throw geminiErr;
-            result = await analyzeWithOpenAI(base64, mimeType, userPrompt, fileName);
+            result = await analyzeWithOpenAI(images, userPrompt, fileName);
         }
     } else {
-        result = await analyzeWithOpenAI(base64, mimeType, userPrompt, fileName);
+        result = await analyzeWithOpenAI(images, userPrompt, fileName);
     }
 
-    const sanitized = sanitizeAiAnalysisResult(result, heatmapData);
+    const sanitized = sanitizeAiAnalysisResult(result, heatmapData, momentFrames);
     sanitized.analyzedAt = new Date().toISOString();
 
     console.log(

@@ -80,6 +80,15 @@ describe('extractVideoFrame', () => {
         expect(args[ssIndex + 1]).toBe('2700');
     });
 
+    it('extracts the frame at a given second without probing the duration', async () => {
+        setupExecFile(null);
+        const result = await extractVideoFrame('/tmp/clip.mp4', 127.2);
+        expect(result).toBe('/tmp/clip.mp4.1272.thumb.jpg');
+        expect(mockExecFile.mock.calls.some((c: unknown[]) => (c[1] as string[]).includes('null'))).toBe(false);
+        const args = mockExecFile.mock.calls[0][1] as string[];
+        expect(args[args.indexOf('-ss') + 1]).toBe('127.2');
+    });
+
     it('extracts exactly 1 frame as JPEG', async () => {
         setupExecFile('  Duration: 00:00:04.00');
         await extractVideoFrame('/tmp/clip.mp4');

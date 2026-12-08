@@ -5,6 +5,7 @@ import {
     parseAttentionSpread,
     parseManualAois,
     sanitizeVideoAttention,
+    selectAttentionMoments,
 } from '../ai-analysis.service';
 
 describe('parseManualAois with video timing', () => {
@@ -48,32 +49,64 @@ describe('video attention prompt blocks', () => {
         expect(block).toContain('predicted attention share while on screen 6.5%');
     });
 
-    it('frames attention spread as a hypothesis, not a measured emotion', () => {
-        const block = formatAttentionSpreadForPrompt([{ startS: 0, endS: 20, regionCount: 4.6, areaPercent: 3.9 }]);
+    it('frames attention spread as a hypothesis and fixes the moments it must describe', () => {
+        const block = formatAttentionSpreadForPrompt(
+            [{ startS: 0, endS: 20, regionCount: 4.6, areaPercent: 3.9 }],
+            [{ startS: 0, endS: 20, regionCount: 4.6, areaPercent: 3.9, pattern: 'distributed' }],
+        );
         expect(block).toContain('0.0–20.0s: 4.6 salient regions, 3.9% of the frame salient');
         expect(block).toContain('never as a measured emotion');
-        expect(block).toContain('"videoAttention"');
+        expect(block).toContain('Moment 1 (image 2): 0.0–20.0s, attention distributed (4.6 salient regions)');
+        expect(block).toContain('do not reclassify them');
+    });
+
+    it('asks for no videoAttention block when no moments were selected', () => {
+        expect(formatAttentionSpreadForPrompt([{ startS: 0, endS: 20, regionCount: 1, areaPercent: 1 }], [])).not.toContain('"videoAttention"');
+    });
+});
+
+const segment = (startS: number, regionCount: number) => ({ startS, endS: startS + 20, regionCount, areaPercent: 2 });
+
+describe('selectAttentionMoments', () => {
+    it('picks the two lowest and two highest region counts in time order', () => {
+        const moments = selectAttentionMoments([segment(0, 4.6), segment(20, 1.2), segment(40, 6), segment(60, 2.5), segment(80, 1.6), segment(100, 4.9)]);
+        expect(moments.map((m) => [m.startS, m.pattern])).toEqual([
+            [20, 'concentrated'], [40, 'distributed'], [80, 'concentrated'], [100, 'distributed'],
+        ]);
+    });
+
+    it('never labels a segment distributed when it is not above the concentrated ones', () => {
+        const moments = selectAttentionMoments([segment(0, 2), segment(20, 2), segment(40, 2)]);
+        expect(moments.every((m) => m.pattern === 'concentrated')).toBe(true);
     });
 });
 
 describe('sanitizeVideoAttention', () => {
-    it('keeps valid moments and drops unknown patterns or malformed entries', () => {
+    const moments = [
+        { ...segment(20, 1.2), pattern: 'concentrated' as const },
+        { ...segment(40, 6), pattern: 'distributed' as const },
+    ];
+
+    it('takes timing and pattern from the data and only the interpretation from the AI', () => {
         const result = sanitizeVideoAttention({
-            summary: '  La atención se concentra al inicio.  ',
+            summary: '  La atención se concentra en el título.  ',
             moments: [
-                { startS: 0, endS: 19.6, pattern: 'concentrated', interpretation: 'Título dominante' },
-                { startS: 20, endS: 40, pattern: 'excited', interpretation: 'x' },
-                { startS: 'a', endS: 40, pattern: 'distributed', interpretation: 'x' },
+                { moment: 2, interpretation: 'Tres opciones compiten.', pattern: 'concentrated', startS: 999 },
+                { moment: 1, interpretation: 'Un solo título.' },
+                { moment: 7, interpretation: 'Inventado' },
             ],
-        });
+        }, moments);
         expect(result).toEqual({
-            summary: 'La atención se concentra al inicio.',
-            moments: [{ startS: 0, endS: 19.6, pattern: 'concentrated', interpretation: 'Título dominante' }],
+            summary: 'La atención se concentra en el título.',
+            moments: [
+                { startS: 20, endS: 40, pattern: 'concentrated', interpretation: 'Un solo título.' },
+                { startS: 40, endS: 60, pattern: 'distributed', interpretation: 'Tres opciones compiten.' },
+            ],
         });
     });
 
-    it('drops the block when the summary is missing', () => {
-        expect(sanitizeVideoAttention({ moments: [] })).toBeUndefined();
-        expect(sanitizeVideoAttention(undefined)).toBeUndefined();
+    it('drops the block without a summary or without selected moments', () => {
+        expect(sanitizeVideoAttention({ moments: [] }, moments)).toBeUndefined();
+        expect(sanitizeVideoAttention({ summary: 'x', moments: [] }, [])).toBeUndefined();
     });
 });

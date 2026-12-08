@@ -18,7 +18,7 @@ import {
     suppressWhitespaceSaliency,
     modulateIntensityByAoiProximity,
 } from './attention-prediction.service';
-import { analyzeAttentionWithAI, generateHybridSaliency, parseAttentionSpread, parseManualAois, type ManualAoiInput } from './ai-analysis.service';
+import { analyzeAttentionWithAI, generateHybridSaliency, parseAttentionSpread, parseManualAois, selectAttentionMoments, type ManualAoiInput } from './ai-analysis.service';
 import { getMediaPath } from '../../config/local-storage';
 import { predictVideoFrames, predictVideoFramesTased, renderVideoHeatmap, extractVideoFrame } from './video-prediction.service';
 import { isTasedServiceAvailable } from './tased-client';
@@ -521,17 +521,24 @@ export const handleAttentionPredictionRoutes = async (
             await pool.query('UPDATE researches SET config = ? WHERE id = ?', [JSON.stringify(config), researchId]);
 
             // Fire-and-forget: run analysis in background
+            const attentionSpread = parseAttentionSpread(requestBody.attentionSpread);
+            const attentionMoments = isVideoFile ? selectAttentionMoments(attentionSpread) : [];
+
             (async () => {
-                let framePath: string | null = null;
+                const extractedFramePaths: string[] = [];
                 try {
                     // For video files, extract a representative frame for the AI to analyze
                     let imagePath = mediaPath;
                     if (isVideoFile) {
-                        framePath = await extractVideoFrame(mediaPath);
-                        imagePath = framePath;
+                        imagePath = await extractVideoFrame(mediaPath);
+                        extractedFramePaths.push(imagePath);
                     }
-                    const imageSha1 = crypto.createHash('sha1').update(fs.readFileSync(imagePath)).digest('hex');
-                    console.info(JSON.stringify({ event: 'ai_analysis_input', researchId, mediaId, imagePath, imageSha1 }));
+                    const momentFrames = [];
+                    for (const moment of attentionMoments) {
+                        const momentFramePath = await extractVideoFrame(mediaPath, (moment.startS + moment.endS) / 2);
+                        extractedFramePaths.push(momentFramePath);
+                        momentFrames.push({ ...moment, imagePath: momentFramePath });
+                    }
 
                     const customPrompt = typeof config.attentionPrompt === 'string' ? config.attentionPrompt : undefined;
                     const analysis = await analyzeAttentionWithAI(
@@ -542,7 +549,8 @@ export const handleAttentionPredictionRoutes = async (
                         customPrompt,
                         {
                             manualAois: manualAois.length > 0 ? manualAois : undefined,
-                            attentionSpread: parseAttentionSpread(requestBody.attentionSpread),
+                            attentionSpread,
+                            momentFrames,
                         },
                     );
 
@@ -584,8 +592,7 @@ export const handleAttentionPredictionRoutes = async (
                         }
                     } catch { /* silent */ }
                 } finally {
-                    // Clean up extracted video frame
-                    if (framePath) try { require('fs').unlinkSync(framePath); } catch { /* best-effort */ }
+                    extractedFramePaths.forEach((extractedPath) => fs.rmSync(extractedPath, { force: true }));
                 }
             })();
 

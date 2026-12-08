@@ -675,9 +675,11 @@ function readFfmpegStderr(ffmpeg: string, args: string[]): Promise<string> {
  * Extract a single frame from a video at the midpoint. Returns path to a temp JPEG.
  * Caller must delete the file when done.
  */
-export async function extractVideoFrame(videoPath: string): Promise<string> {
+export async function extractVideoFrame(videoPath: string, seekS?: number): Promise<string> {
     const pythonDir = path.resolve(__dirname, '../../../python-saliency');
     const ffmpeg = findFfmpeg(pythonDir);
+
+    if (seekS !== undefined) return writeVideoFrame(ffmpeg, videoPath, seekS, `${videoPath}.${Math.round(seekS * 10)}.thumb.jpg`);
 
     let durationS = 2;
     const probeStderr = await readFfmpegStderr(ffmpeg, ['-i', videoPath, '-f', 'null', '-t', '0', '-']);
@@ -688,18 +690,17 @@ export async function extractVideoFrame(videoPath: string): Promise<string> {
         console.error(JSON.stringify({ event: 'video_duration_probe_failed', videoPath, ffmpeg, stderrTail: probeStderr.slice(-400) }));
     }
 
-    const seekTo = Math.max(0, durationS / 2);
-    const outPath = videoPath + '.thumb.jpg';
+    return writeVideoFrame(ffmpeg, videoPath, Math.max(0, durationS / 2), videoPath + '.thumb.jpg');
+}
 
+async function writeVideoFrame(ffmpeg: string, videoPath: string, seekS: number, outPath: string): Promise<string> {
     await execFileAsync(ffmpeg, [
-        '-ss', String(seekTo),
+        '-ss', String(seekS),
         '-i', videoPath,
         '-frames:v', '1',
         '-q:v', '2',
         '-y', outPath,
     ]);
-
-    console.info(JSON.stringify({ event: 'video_frame_extracted', videoPath, durationS, seekS: seekTo }));
     return outPath;
 }
 
