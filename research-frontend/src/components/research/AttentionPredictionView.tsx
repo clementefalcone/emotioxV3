@@ -17,7 +17,6 @@ import { LocalVideoPicker } from './LocalVideoPicker';
 import { Save, Trash2 } from 'lucide-react';
 import { AiAnalysisPanel } from './AiAnalysisPanel';
 import { mediaService, resolveMediaUrl } from '../../services/media.service';
-// ponytail: extractVideoFrames no longer needed — dino backend reads video directly
 import type { AiAnalysisResult } from '../../types/aiAnalysis.types';
 import type { ManualAOI } from '../../types/attentionPrediction.types';
 import {
