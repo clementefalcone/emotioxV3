@@ -20,7 +20,7 @@ import {
 } from './attention-prediction.service';
 import { analyzeAttentionWithAI, generateHybridSaliency, parseAttentionSpread, parseManualAois, selectAttentionMoments, type ManualAoiInput } from './ai-analysis.service';
 import { getMediaPath } from '../../config/local-storage';
-import { predictVideoFrames, predictVideoFramesTased, renderVideoHeatmap, extractVideoFrame } from './video-prediction.service';
+import { predictVideoFrames, predictVideoFramesTased, renderVideoHeatmap, extractVideoFrame, removeHeatmapVideoFiles } from './video-prediction.service';
 import { isTasedServiceAvailable } from './tased-client';
 import { registerJob, broadcastProgress, removeJob, findProcessingJobId } from './video-prediction-jobs';
 import pool from '../../config/database';
@@ -790,7 +790,8 @@ export const handleAttentionPredictionRoutes = async (
                         : await runFramePrediction(framesWithKeys, threshold, profile, jobId, gridConfig, aoiTimeRanges, videoAois, videoMediaId);
 
                     // Save results to research.config.stimuli[]
-                    await persistStimulusUpdate(researchId, videoMediaId, stimulusUpdate);
+                    const previousStimulus = await persistStimulusUpdate(researchId, videoMediaId, stimulusUpdate);
+                    if (backend === 'dino') removeHeatmapVideoFiles(researchId, previousStimulus?.heatmapVideoPath);
                 } catch (err) {
                     console.error('[VideoPrediction] Background error:', err);
                     // Save error state
@@ -1000,7 +1001,7 @@ async function persistStimulusUpdate(
     researchId: string,
     videoMediaId: string,
     update: StimulusUpdate,
-): Promise<void> {
+): Promise<StimulusUpdate | undefined> {
     const researchResult = await pool.query(
         'SELECT config FROM researches WHERE id = ? AND deleted_at IS NULL',
         [researchId],
@@ -1021,4 +1022,5 @@ async function persistStimulusUpdate(
         'UPDATE researches SET config = ? WHERE id = ?',
         [JSON.stringify(config), researchId],
     );
+    return stimuli.find((s) => s.mediaId === videoMediaId);
 }

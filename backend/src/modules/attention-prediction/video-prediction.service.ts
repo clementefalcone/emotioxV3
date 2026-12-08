@@ -783,6 +783,21 @@ export async function renderVideoHeatmap(
     }
 }
 
+const HEATMAP_VIDEO_FILENAME = /^heatmap_\d+\.mp4$/;
+
+export function removeHeatmapVideoFiles(researchId: string, heatmapVideoPath: unknown): void {
+    if (heatmapVideoPath === undefined) return;
+    const isOwnHeatmap = typeof heatmapVideoPath === 'string'
+        && path.posix.dirname(heatmapVideoPath) === `research/${researchId}`
+        && HEATMAP_VIDEO_FILENAME.test(path.posix.basename(heatmapVideoPath));
+    if (!isOwnHeatmap) {
+        console.error(JSON.stringify({ event: 'heatmap_cleanup_skipped', researchId, heatmapVideoPath }));
+        return;
+    }
+    const stem = getMediaPath(heatmapVideoPath).replace(/\.mp4$/, '');
+    [`${stem}.mp4`, `${stem}_only.mp4`, `${stem}.meta.json`].forEach((file) => fs.rmSync(file, { force: true }));
+}
+
 async function renderDownscaledVideo(
     videoPath: string,
     videoS3Key: string,
@@ -875,6 +890,7 @@ async function renderDownscaledVideo(
     // ponytail: H.264 re-encode runs AFTER Python exits — separate memory budget
     const reencoded = await reencodeToH264(result.outputPath);
     const overlayReencoded = await reencodeToH264(result.overlayOnlyPath);
+    fs.rmSync(outputAbsolute.replace(/\.mp4$/, '.meta.json'), { force: true });
 
     const processingTimeMs = Date.now() - startTime;
 
