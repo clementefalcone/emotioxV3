@@ -5,6 +5,8 @@
 
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 
+process.stdout.write = process.stderr.write.bind(process.stderr);
+
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -404,16 +406,6 @@ app.use(async (req, res) => {
     let path = req.path;
     if (path.startsWith('/api')) {
         path = path.substring(4) || '/';
-    }
-    
-    // Debug logging for add-welcome-thankyou endpoint
-    if (path.includes('add-welcome-thankyou')) {
-        console.log('[server-cpanel] add-welcome-thankyou request:', {
-            method: req.method,
-            originalPath: req.path,
-            processedPath: path,
-            url: req.url
-        });
     }
     
     const event = {
