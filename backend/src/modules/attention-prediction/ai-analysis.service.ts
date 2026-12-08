@@ -76,18 +76,17 @@ Always respond with valid JSON matching the exact schema provided. All coordinat
 
 const SPANISH_OUTPUT_RULE = 'ALWAYS respond in Spanish (español): every text value in the JSON (labels, descriptions, recommendations, summaries, flow paths, leak areas, gaze path labels, neuro-insight findings, brand recommendations, video attention interpretations and methodology) MUST be written in Spanish. Keep JSON keys and enum values in English.';
 
-/** Active system prompt — uses custom if set, default otherwise */
-let activeSystemPrompt = DEFAULT_ATTENTION_PROMPT;
+const VIDEO_ATTENTION_SYSTEM_PROMPT = 'You are an expert in visual attention and neuro-design. You describe what is on screen in video frames and explain, as a hypothesis, why it concentrates or spreads attention. Always respond with valid JSON matching the exact schema provided.';
 
 const buildUserPrompt = (
     heatmapSummary: string,
     fileName: string,
     profile: AnalysisProfile | undefined,
-    { manualAois, attentionSpread, momentFrames }: AnalysisPromptContext,
+    { manualAois, attentionSpread }: AnalysisPromptContext,
 ): string => {
     const profileContext = profile ? buildProfileContext(profile) : '';
     const manualAoiBlock = manualAois?.length ? formatManualAoisForPrompt(manualAois) : '';
-    const attentionSpreadBlock = attentionSpread?.length ? formatAttentionSpreadForPrompt(attentionSpread, momentFrames ?? []) : '';
+    const attentionSpreadBlock = attentionSpread?.length ? formatAttentionSpreadForPrompt(attentionSpread, []) : '';
     return `Analyze this image for visual attention patterns. The image is from a UX research study file "${fileName}".
 ${profileContext}
 ${manualAoiBlock}
@@ -230,12 +229,12 @@ export const formatAttentionSpreadForPrompt = (segments: AttentionSpreadSegment[
     );
     const momentLines = moments.map((moment, index) => `  ${describeMoment(moment, index)}`);
     return `
-VIDEO ATTENTION SPREAD (the main image is the video midpoint frame; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
+VIDEO ATTENTION SPREAD (values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
 ${lines.join('\n')}
 Fewer salient regions means attention concentrated on one element; more regions means attention distributed. Research on stimulus saliency reports a modest association between a single dominant region and higher arousal, and between multiple regions and lower arousal; valence is weakly related. Treat this as a hypothesis to combine with the scene semantics, never as a measured emotion.
-${momentLines.length > 0 ? `The following moments were selected from the data and their patterns are already decided; do not reclassify them. Each moment's frame is the image right after the text "Frame for Moment N"; describe each moment only from its own frame, never from the main image:
+${momentLines.length > 0 ? `The following moments were selected from the data and their patterns are already decided; do not reclassify them. Each moment's frame is the image right after the text "Frame for Moment N"; describe each moment only from its own frame:
 ${momentLines.join('\n')}
-Add a top-level key "videoAttention" to the JSON: {"summary": "2-3 sentences, phrased as a hypothesis, on how attention concentrates or spreads over the video", "moments": [{"moment": 1, "interpretation": "what is on screen in that moment's image and why it concentrates or spreads attention"}]} with one entry per moment listed above, describing only what its image shows.` : ''}
+Respond with a JSON object whose only top-level key is "videoAttention": {"summary": "2-3 sentences, phrased as a hypothesis, on how attention concentrates or spreads over the video", "moments": [{"moment": 1, "interpretation": "what is on screen in that moment's image and why it concentrates or spreads attention"}]} with one entry per moment listed above, describing only what its image shows.` : ''}
 `;
 };
 
@@ -297,24 +296,25 @@ const imageToBase64 = async (imagePath: string): Promise<{ base64: string; mimeT
     return { base64: buffer.toString('base64'), mimeType: 'image/jpeg' };
 };
 
-// ─── Gemini provider ────────────────────────────────────────────────
+// ─── Providers ──────────────────────────────────────────────────────
 
 interface EncodedImage {
     base64: string;
     mimeType: string;
-    caption: string;
+    caption?: string;
+}
+
+interface JsonRequest {
+    images: EncodedImage[];
+    systemPrompt: string;
+    userPrompt: string;
+    fileName: string;
 }
 
 export const describeMoment = (moment: AttentionMoment, index: number): string =>
     `Moment ${index + 1}: ${moment.startS.toFixed(1)}–${moment.endS.toFixed(1)}s, attention ${moment.pattern} (${moment.regionCount.toFixed(1)} salient regions)`;
 
-const MAIN_IMAGE_CAPTION = 'Main image (use it for context, autoAois, gaze path and attention flow):';
-
-const analyzeWithGemini = async (
-    images: EncodedImage[],
-    userPrompt: string,
-    fileName: string
-): Promise<AiAnalysisResult> => {
+const requestJsonFromGemini = async ({ images, systemPrompt, userPrompt, fileName }: JsonRequest): Promise<unknown> => {
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
     const client = new GoogleGenerativeAI(apiKey);
 
@@ -322,7 +322,7 @@ const analyzeWithGemini = async (
 
     const model = client.getGenerativeModel({
         model: GEMINI_MODEL,
-        systemInstruction: activeSystemPrompt,
+        systemInstruction: systemPrompt,
         generationConfig: {
             responseMimeType: 'application/json',
             maxOutputTokens: 4000,
@@ -330,20 +330,17 @@ const analyzeWithGemini = async (
     });
 
     const result = await model.generateContent([
-        ...images.flatMap(({ base64, mimeType, caption }) => [{ text: caption }, { inlineData: { data: base64, mimeType } }]),
+        ...images.flatMap(({ base64, mimeType, caption }) => [
+            ...(caption ? [{ text: caption }] : []),
+            { inlineData: { data: base64, mimeType } },
+        ]),
         { text: userPrompt },
     ]);
 
-    return JSON.parse(result.response.text()) as AiAnalysisResult;
+    return JSON.parse(result.response.text());
 };
 
-// ─── OpenAI provider (fallback) ─────────────────────────────────────
-
-const analyzeWithOpenAI = async (
-    images: EncodedImage[],
-    userPrompt: string,
-    fileName: string
-): Promise<AiAnalysisResult> => {
+const requestJsonFromOpenAI = async ({ images, systemPrompt, userPrompt, fileName }: JsonRequest): Promise<unknown> => {
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || '' });
 
     console.log(`[AI Analysis] Trying OpenAI (${OPENAI_MODEL}) for "${fileName}"...`);
@@ -353,12 +350,12 @@ const analyzeWithOpenAI = async (
         max_tokens: 4000,
         response_format: { type: 'json_object' },
         messages: [
-            { role: 'system', content: activeSystemPrompt },
+            { role: 'system', content: systemPrompt },
             {
                 role: 'user',
                 content: [
                     ...images.flatMap(({ base64, mimeType, caption }) => [
-                        { type: 'text' as const, text: caption },
+                        ...(caption ? [{ type: 'text' as const, text: caption }] : []),
                         { type: 'image_url' as const, image_url: { url: `data:${mimeType};base64,${base64}`, detail: 'high' as const } },
                     ]),
                     { type: 'text', text: userPrompt },
@@ -367,7 +364,18 @@ const analyzeWithOpenAI = async (
         ],
     });
 
-    return JSON.parse(response.choices[0]?.message?.content || '') as AiAnalysisResult;
+    return JSON.parse(response.choices[0]?.message?.content || '');
+};
+
+const requestJson = async (request: JsonRequest): Promise<unknown> => {
+    if (!hasGemini()) return requestJsonFromOpenAI(request);
+    try {
+        return await requestJsonFromGemini(request);
+    } catch (geminiErr) {
+        console.warn('[AI Analysis] Gemini failed, falling back to OpenAI:', geminiErr instanceof Error ? geminiErr.message : geminiErr);
+        if (!hasOpenAI()) throw geminiErr;
+        return requestJsonFromOpenAI(request);
+    }
 };
 
 // ─── Semantic Saliency Grid ─────────────────────────────────────────
@@ -869,7 +877,6 @@ export const sanitizeVideoAttention = (raw: unknown, moments: AttentionMoment[])
 const sanitizeAiAnalysisResult = (
     result: AiAnalysisResult,
     heatmapData: Array<{ x: number; y: number; value: number }>,
-    moments: AttentionMoment[],
 ): AiAnalysisResult => {
     const autoAois = Array.isArray(result.autoAois)
         ? result.autoAois.map(sanitizeAutoAoi)
@@ -886,8 +893,26 @@ const sanitizeAiAnalysisResult = (
         }))
         : result.gazePathRoutes;
 
-    const videoAttention = sanitizeVideoAttention(result.videoAttention, moments);
-    return { ...result, autoAois, gazePath, gazePathRoutes, videoAttention };
+    return { ...result, autoAois, gazePath, gazePathRoutes };
+};
+
+const requestVideoAttention = async (
+    segments: AttentionSpreadSegment[],
+    momentFrames: AttentionMomentFrame[],
+    fileName: string,
+): Promise<unknown> => {
+    const images = await Promise.all(momentFrames.map(async (frame, index) => ({
+        ...(await imageToBase64(frame.imagePath)),
+        caption: `Frame for ${describeMoment(frame, index)}:`,
+    })));
+    const userPrompt = `${formatAttentionSpreadForPrompt(segments, momentFrames)}\nReturn only that JSON object.\n${SPANISH_OUTPUT_RULE}`;
+    try {
+        const raw = await requestJson({ images, systemPrompt: VIDEO_ATTENTION_SYSTEM_PROMPT, userPrompt, fileName }) as { videoAttention?: unknown };
+        return raw.videoAttention;
+    } catch (err) {
+        console.error(JSON.stringify({ event: 'video_attention_request_failed', fileName, error: err instanceof Error ? err.message : String(err) }));
+        return undefined;
+    }
 };
 
 // ─── Public API ─────────────────────────────────────────────────────
@@ -908,33 +933,17 @@ export const analyzeAttentionWithAI = async (
         throw new Error(`Image not found: ${imagePath}`);
     }
 
-    // Set active prompt for this analysis run
-    activeSystemPrompt = (customPrompt && customPrompt.trim()) || DEFAULT_ATTENTION_PROMPT;
-
-    const momentFrames = promptContext.momentFrames ?? [];
-    const images = await Promise.all([
-        { path: imagePath, caption: MAIN_IMAGE_CAPTION },
-        ...momentFrames.map((frame, index) => ({ path: frame.imagePath, caption: `Frame for ${describeMoment(frame, index)}:` })),
-    ].map(async ({ path: framePath, caption }) => ({ ...(await imageToBase64(framePath)), caption })));
+    const systemPrompt = (customPrompt && customPrompt.trim()) || DEFAULT_ATTENTION_PROMPT;
     const heatmapSummary = summarizeHeatmap(heatmapData);
     const userPrompt = buildUserPrompt(heatmapSummary, fileName, profile, promptContext);
+    const result = await requestJson({ images: [await imageToBase64(imagePath)], systemPrompt, userPrompt, fileName }) as AiAnalysisResult;
+    const momentFrames = promptContext.momentFrames ?? [];
+    const videoAttentionRaw = momentFrames.length > 0
+        ? await requestVideoAttention(promptContext.attentionSpread ?? [], momentFrames, fileName)
+        : undefined;
 
-    let result: AiAnalysisResult;
-
-    // Try Gemini first (cheaper), fall back to OpenAI
-    if (hasGemini()) {
-        try {
-            result = await analyzeWithGemini(images, userPrompt, fileName);
-        } catch (geminiErr) {
-            console.warn('[AI Analysis] Gemini failed, falling back to OpenAI:', geminiErr instanceof Error ? geminiErr.message : geminiErr);
-            if (!hasOpenAI()) throw geminiErr;
-            result = await analyzeWithOpenAI(images, userPrompt, fileName);
-        }
-    } else {
-        result = await analyzeWithOpenAI(images, userPrompt, fileName);
-    }
-
-    const sanitized = sanitizeAiAnalysisResult(result, heatmapData, momentFrames);
+    const sanitized = sanitizeAiAnalysisResult({ ...result, videoAttention: undefined }, heatmapData);
+    sanitized.videoAttention = sanitizeVideoAttention(videoAttentionRaw, momentFrames);
     sanitized.analyzedAt = new Date().toISOString();
 
     console.log(
