@@ -56,8 +56,8 @@ import {
 import { StimulusFullscreenModal } from './StimulusFullscreenModal';
 import type { VideoFrameData } from './VideoFrameScrubber';
 import { computeAoiGridShare, isAoiActiveAt } from '../../utils/aoiTimeRanges';
-import { useAttentionGrid } from '../../hooks/useAttentionGrid';
 import { AttentionSpreadChart } from './AttentionSpreadChart';
+import type { AttentionGrid } from '../../utils/videoAttentionGrid';
 import type { AoiTimeRange } from '../../types/attentionPrediction.types';
 
 /* ─── Constants ─── */
@@ -745,7 +745,7 @@ interface AttentionPredictionCardProps {
     predictElapsed?: number;
     predictionError?: string;
     predictionStartedAt?: string;
-    attentionGridUrl?: string;
+    attentionGrid?: AttentionGrid | null;
     initialTab?: TabId;
     workflowFocusTab?: TabId;
     onWorkflowFocusTabHandled?: () => void;
@@ -795,7 +795,7 @@ export const AttentionPredictionCard = ({
     predictElapsed = 0,
     predictionError,
     predictionStartedAt,
-    attentionGridUrl,
+    attentionGrid,
     initialTab,
     workflowFocusTab,
     onWorkflowFocusTabHandled,
@@ -1218,7 +1218,6 @@ export const AttentionPredictionCard = ({
     }, [pendingImportAois]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /* ── Computed data ── */
-    const { grid: attentionGrid } = useAttentionGrid(isVideo ? attentionGridUrl : undefined);
     const computedAois: AOIWithStats[] = useMemo(() => {
         const saliencyPoints = heatmapData.map(p => ({ x: p.x, y: p.y, value: p.value ?? 0 }));
         return aoiList.map(aoi => ({

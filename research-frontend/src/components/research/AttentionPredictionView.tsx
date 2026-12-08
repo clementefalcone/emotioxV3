@@ -9,6 +9,9 @@ import { FileUploadAdvanced, type UploadedFile } from '../ui/FileUploadAdvanced'
 import { AttentionPredictionCard } from './AttentionPredictionCard';
 import { LocalVideoAttentionCard, type LocalVideoAttentionMeta } from './LocalVideoAttentionCard';
 import { rememberLocalVideo } from '../../utils/localVideoRegistry';
+import { useAttentionGrid } from '../../hooks/useAttentionGrid';
+import { computeAoiGridShare } from '../../utils/aoiTimeRanges';
+import { buildAttentionSpreadSegments } from '../../utils/attentionSpread';
 import { LocalVideoPicker } from './LocalVideoPicker';
 import { Save, Trash2 } from 'lucide-react';
 import { AiAnalysisPanel } from './AiAnalysisPanel';
@@ -39,6 +42,8 @@ import {
     resolveCriteriaNameForSave,
     type CriteriaPreset,
 } from '../../constants/attentionPredictionCriteria';
+
+const ATTENTION_SPREAD_SEGMENTS = 12;
 
 interface VideoFrame {
     mediaId: string;
@@ -242,6 +247,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
         ...rawActiveStimulus,
         isVideo: rawActiveStimulus.isVideo ?? /\.(mp4|webm|mov|quicktime)$/i.test(rawActiveStimulus.name),
     } : undefined;
+    const { grid: attentionGrid } = useAttentionGrid(activeStimulus?.isVideo ? activeStimulus.attentionGridUrl : undefined);
     const aiAnalysis = activeStimulus?.aiAnalysis as AiAnalysisResult | undefined;
     const hasAnalysis = Boolean(aiAnalysis);
     const [liveAois, setLiveAois] = useState<ManualAOI[]>([]);
@@ -331,8 +337,10 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                 y: a.y,
                 width: a.width,
                 height: a.height,
+                ...(attentionGrid ? { timeRanges: a.timeRanges, attentionPercent: computeAoiGridShare(a, attentionGrid) } : {}),
             }));
-            await mediaService.analyzeAttention(research.id, mediaId, aoiPayload);
+            const attentionSpread = attentionGrid ? buildAttentionSpreadSegments(attentionGrid, ATTENTION_SPREAD_SEGMENTS) : undefined;
+            await mediaService.analyzeAttention(research.id, mediaId, aoiPayload, attentionSpread);
             queryClient.invalidateQueries({ queryKey: researchKeys.detail(research.id) });
         } catch {
             // User can retry via header button
@@ -340,7 +348,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
             stopAnalyzeTimer();
             setIsProcessing(false);
         }
-    }, [research.id, queryClient, startAnalyzeTimer, stopAnalyzeTimer]);
+    }, [research.id, queryClient, startAnalyzeTimer, stopAnalyzeTimer, attentionGrid]);
 
     const handleAoiSkippedChange = useCallback(async (skipped: boolean, mediaId: string) => {
         const updated = stimuli.map(s =>
@@ -775,7 +783,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                             predictElapsed={predictElapsed}
                             predictionError={activeStimulus.predictionError}
                             predictionStartedAt={isPredictionRunning(activeStimulus) ? activeStimulus.predictionStartedAt : undefined}
-                            attentionGridUrl={activeStimulus.attentionGridUrl}
+                            attentionGrid={attentionGrid}
                             initialTab={isNewStimulus ? 'aoi-editor' : undefined}
                             workflowFocusTab={workflowFocusTab}
                             onWorkflowFocusTabHandled={() => setWorkflowFocusTab(undefined)}

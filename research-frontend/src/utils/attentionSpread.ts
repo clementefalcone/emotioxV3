@@ -45,6 +45,16 @@ export const measureAttentionSpread = (values: ReadonlyArray<number>, gridSize: 
     };
 };
 
+export const buildAttentionSpreadSegments = (grid: AttentionGrid, segmentCount: number): Array<{ startS: number; endS: number; regionCount: number; areaPercent: number }> => {
+    const segmentS = grid.durationS / segmentCount;
+    return summarizeAttentionSpread(grid, segmentCount).map(({ t, regionCount, areaPercent }) => ({
+        startS: Math.round((t - segmentS / 2) * 10) / 10,
+        endS: Math.round((t + segmentS / 2) * 10) / 10,
+        regionCount,
+        areaPercent,
+    }));
+};
+
 export const summarizeAttentionSpread = (grid: AttentionGrid, bucketCount: number): AttentionSpread[] => {
     const bucketSizeS = grid.durationS / bucketCount;
     const buckets = Array.from({ length: bucketCount }, () => ({ areaSum: 0, regionSum: 0, frameCount: 0 }));

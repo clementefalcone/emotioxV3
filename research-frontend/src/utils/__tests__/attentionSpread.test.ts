@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { measureAttentionSpread, summarizeAttentionSpread } from '../attentionSpread';
+import { buildAttentionSpreadSegments, measureAttentionSpread, summarizeAttentionSpread } from '../attentionSpread';
 
 const GRID_SIZE = 14;
 const withHotCells = (hotCells: number[]): number[] =>
@@ -40,6 +40,22 @@ describe('summarizeAttentionSpread', () => {
         expect(summarizeAttentionSpread(grid, 2)).toEqual([
             { t: 1, areaPercent: 0.8, regionCount: 1.5 },
             { t: 3, areaPercent: 2, regionCount: 4 },
+        ]);
+    });
+});
+
+describe('buildAttentionSpreadSegments', () => {
+    it('turns buckets into start/end segments for the AI prompt', () => {
+        const grid = {
+            version: 'attention-grid-v1' as const,
+            durationS: 4,
+            intervalS: 1,
+            gridSize: 14 as const,
+            frames: [{ t: 0, v: withHotCells([0]) }, { t: 3, v: withHotCells([0, 50]) }],
+        };
+        expect(buildAttentionSpreadSegments(grid, 2)).toEqual([
+            { startS: 0, endS: 2, regionCount: 1, areaPercent: 0.5 },
+            { startS: 2, endS: 4, regionCount: 2, areaPercent: 1 },
         ]);
     });
 });

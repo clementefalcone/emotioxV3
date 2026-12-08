@@ -3,6 +3,7 @@ import type { ApiErrorResponse } from './api/types';
 import { configService } from './api/config.service';
 import type { AiAnalysisResult } from '../types/aiAnalysis.types';
 import type { AttentionGrid } from '../utils/videoAttentionGrid';
+import type { AoiTimeRange } from '../types/attentionPrediction.types';
 
 /**
  * Resolves a relative media URL against the backend origin.
@@ -252,12 +253,14 @@ class MediaService {
     async analyzeAttention(
         researchId: string,
         mediaId: string,
-        manualAois?: Array<{ label: string; x: number; y: number; width: number; height: number }>,
+        manualAois?: Array<{ label: string; x: number; y: number; width: number; height: number; timeRanges?: AoiTimeRange[]; attentionPercent?: number }>,
+        attentionSpread?: Array<{ startS: number; endS: number; regionCount: number; areaPercent: number }>,
     ): Promise<{ analysis: AiAnalysisResult; status: string }> {
         try {
-            const body = manualAois && manualAois.length > 0
-                ? { aois: manualAois }
-                : undefined;
+            const body = {
+                ...(manualAois && manualAois.length > 0 ? { aois: manualAois } : {}),
+                ...(attentionSpread && attentionSpread.length > 0 ? { attentionSpread } : {}),
+            };
 
             await apiClient.post<{ status: string }>(
                 `/attention-prediction/research/${researchId}/analyze/${mediaId}`,
