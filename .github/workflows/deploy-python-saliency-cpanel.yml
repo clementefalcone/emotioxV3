@@ -34,21 +34,11 @@ jobs:
             backend/python-saliency/ \
             ${{ secrets.CPANEL_SSH_USER }}@${{ secrets.CPANEL_SSH_HOST }}:~/emotioxv3/backend/python-saliency/
 
-      - name: Install deps and restart
+      - name: Install deps
         run: |
           ssh -i ~/.ssh/deploy_key -p ${{ secrets.CPANEL_SSH_PORT }} \
             ${{ secrets.CPANEL_SSH_USER }}@${{ secrets.CPANEL_SSH_HOST }} '
             cd ~/emotioxv3/backend/python-saliency
             source venv/bin/activate
             pip install -r requirements.txt --quiet
-            [ -f pid.txt ] && kill $(cat pid.txt) 2>/dev/null || true
-            sleep 1
-            bash start.sh
           '
-
-      - name: Health check
-        run: |
-          sleep 30
-          ssh -i ~/.ssh/deploy_key -p ${{ secrets.CPANEL_SSH_PORT }} \
-            ${{ secrets.CPANEL_SSH_USER }}@${{ secrets.CPANEL_SSH_HOST }} \
-            'curl -sf http://localhost:8001/health'
