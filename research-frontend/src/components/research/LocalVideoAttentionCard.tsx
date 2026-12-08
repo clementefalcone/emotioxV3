@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { FolderOpen, Loader2, Play, Square, Trash2 } from 'lucide-react';
-import { mediaService, resolveMediaUrl } from '../../services/media.service';
-import { computeAttentionGrid, type AttentionGrid, type AttentionGridProgress } from '../../utils/videoAttentionGrid';
+import { mediaService } from '../../services/media.service';
+import { computeAttentionGrid, type AttentionGridProgress } from '../../utils/videoAttentionGrid';
+import { useAttentionGrid } from '../../hooks/useAttentionGrid';
 import { findFrameIndexAt, paintGridFrame } from '../../utils/attentionGridOverlay';
 import { buildHeatmapPalette } from '../results/cognitive-task/components/paintHeatmap';
 import { cn } from '../../lib/utils';
@@ -26,28 +27,6 @@ interface LocalVideoAttentionCardProps {
     onDelete: () => void;
     onGridStored: () => void;
 }
-
-const useAttentionGrid = (attentionGridUrl: string | undefined): { grid: AttentionGrid | null; loadError: string | null } => {
-    const [grid, setGrid] = useState<AttentionGrid | null>(null);
-    const [loadError, setLoadError] = useState<string | null>(null);
-    useEffect(() => {
-        setGrid(null);
-        setLoadError(null);
-        if (!attentionGridUrl) return;
-        const controller = new AbortController();
-        const gridUrl = resolveMediaUrl(attentionGridUrl);
-        fetch(gridUrl, { signal: controller.signal })
-            .then(async (response) => {
-                if (!response.ok) throw new Error(`Attention grid ${gridUrl} returned HTTP ${response.status}`);
-                setGrid(await response.json() as AttentionGrid);
-            })
-            .catch((error: unknown) => {
-                if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : String(error));
-            });
-        return () => controller.abort();
-    }, [attentionGridUrl]);
-    return { grid, loadError };
-};
 
 const BYTES_PER_MB = 1024 * 1024;
 
