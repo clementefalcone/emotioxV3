@@ -757,6 +757,11 @@ export const handleAttentionPredictionRoutes = async (
                 return error(`Another video is already being processed (job ${runningJobId}). Wait for it to finish before starting a new one.`, 409, undefined, origin);
             }
 
+            await persistStimulusUpdate(researchId, videoMediaId, {
+                predictionError: undefined,
+                predictionErrorAt: undefined,
+                predictionStartedAt: new Date().toISOString(),
+            });
             const jobId = crypto.randomUUID();
             registerJob(jobId, researchId, framesWithKeys.length);
 
