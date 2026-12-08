@@ -385,16 +385,6 @@ app.use(async (req: Request, res: Response) => {
         requestPath = requestPath.substring(4) || '/';
     }
     
-    // Debug logging for add-welcome-thankyou endpoint
-    if (requestPath.includes('add-welcome-thankyou')) {
-        console.log('[server-cpanel] add-welcome-thankyou request:', {
-            method: req.method,
-            originalPath: req.path,
-            processedPath: requestPath,
-            url: req.url
-        });
-    }
-    
     const event: APIGatewayProxyEvent = {
         httpMethod: req.method,
         path: requestPath,

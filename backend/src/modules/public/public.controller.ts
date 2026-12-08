@@ -23,9 +23,7 @@ export const handlePublicRoutes = async (event: APIGatewayProxyEvent): Promise<A
             const researchId = researchMatch[1];
             try {
                 const preview = event.queryStringParameters?.preview === 'true';
-                console.log(`[Public API] Fetching research: ${researchId}${preview ? ' (preview mode)' : ''}`);
                 const research = await publicService.getResearch(researchId, preview);
-                console.log(`[Public API] Successfully fetched research: ${researchId}`);
                 return success({ research }, 200, undefined, origin);
             } catch (serviceError: unknown) {
                 console.error('[Public API] Error in getResearch service:', serviceError);
@@ -216,9 +214,7 @@ export const handlePublicRoutes = async (event: APIGatewayProxyEvent): Promise<A
                 // Decode URL-encoded s3_key (API Gateway should do this, but handle manually for safety)
                 const s3Key = decodeURIComponent(rawS3Key);
                 
-                console.log(`[Public API] Getting media URL for s3_key: ${s3Key}`);
                 const result = await mediaService.getMediaUrlByPath(s3Key);
-                console.log(`[Public API] Successfully generated media URL for s3_key: ${s3Key}`);
                 return success(result, 200, undefined, origin);
             } catch (serviceError: unknown) {
                 console.error('[Public API] Error in getMediaUrlByS3Key:', serviceError);

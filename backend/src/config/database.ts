@@ -16,20 +16,15 @@ let developmentPool: Pool | null = null;
  */
 export const detectEnvironmentFromOrigin = (origin?: string): 'development' | 'production' => {
     if (!origin) {
-        console.log('[DB Router] No origin, defaulting to production');
         return 'production';
     }
     
-    console.log('[DB Router] Checking origin:', origin);
-    
     // localhost:12800 = development
     if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
-        console.log('[DB Router] DEVELOPMENT detected');
         return 'development';
     }
     
     // emotio.cx = production
-    console.log('[DB Router] PRODUCTION detected');
     return 'production';
 };
 
@@ -303,7 +298,6 @@ const pool = {
         const env = detectEnvironmentFromOrigin(context?.origin);
         
         if (env === 'development') {
-            console.log('[DB Router] Adding dev_ prefix to tables');
             // List of all tables that need prefixing
             const tables = [
                 'researches', 'stages', 'modules', 'questions', 'responses',
@@ -356,7 +350,6 @@ const pool = {
 
                 // Add table prefix for development (same logic as pool.query)
                 if (env === 'development') {
-                    console.log('[DB Router] connect().query: Adding dev_ prefix to tables');
                     const tables = [
                         'researches', 'stages', 'modules', 'questions', 'responses',
                         'users', 'enterprises', 'media',
