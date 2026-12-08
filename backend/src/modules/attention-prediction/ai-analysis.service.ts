@@ -207,6 +207,7 @@ export const formatAttentionSpreadForPrompt = (segments: AttentionSpreadSegment[
 VIDEO ATTENTION SPREAD (the image above is one frame of a video; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
 ${lines.join('\n')}
 Fewer salient regions means attention concentrated on one element; more regions means attention distributed. Research on stimulus saliency reports a modest association between a single dominant region and higher arousal, and between multiple regions and lower arousal; valence is weakly related. Treat this as a hypothesis to combine with the scene semantics, never as a measured emotion, and say so when you use it.
+Add a top-level key "videoAttention" to the JSON: {"summary": "2-3 sentences on how attention concentrates or spreads over the video and what that suggests, phrased as a hypothesis", "moments": [{"startS": 0, "endS": 19.6, "pattern": "concentrated" | "distributed", "interpretation": "why, using the AOIs on screen then"}]} with 2 to 5 of the most notable segments above, copying their start and end seconds.
 `;
 };
 
@@ -809,6 +810,29 @@ const anchorGazePathToHeatmap = (
     });
 };
 
+const VIDEO_ATTENTION_PATTERNS: Record<string, 'concentrated' | 'distributed'> = {
+    concentrated: 'concentrated',
+    distributed: 'distributed',
+};
+const MAX_VIDEO_ATTENTION_MOMENTS = 6;
+
+export const sanitizeVideoAttention = (raw: unknown): AiAnalysisResult['videoAttention'] => {
+    if (typeof raw !== 'object' || raw === null) return undefined;
+    const { summary, moments } = raw as { summary?: unknown; moments?: unknown };
+    if (typeof summary !== 'string' || !summary.trim()) return undefined;
+    const validMoments = (Array.isArray(moments) ? moments : [])
+        .filter((m): m is Record<string, unknown> => typeof m === 'object' && m !== null)
+        .filter((m) => isFiniteNumber(m.startS) && isFiniteNumber(m.endS) && typeof m.interpretation === 'string' && typeof m.pattern === 'string' && m.pattern in VIDEO_ATTENTION_PATTERNS)
+        .map((m) => ({
+            startS: m.startS as number,
+            endS: m.endS as number,
+            pattern: VIDEO_ATTENTION_PATTERNS[m.pattern as string],
+            interpretation: m.interpretation as string,
+        }))
+        .slice(0, MAX_VIDEO_ATTENTION_MOMENTS);
+    return { summary: summary.trim(), moments: validMoments };
+};
+
 const sanitizeAiAnalysisResult = (
     result: AiAnalysisResult,
     heatmapData: Array<{ x: number; y: number; value: number }> = [],
@@ -828,7 +852,8 @@ const sanitizeAiAnalysisResult = (
         }))
         : result.gazePathRoutes;
 
-    return { ...result, autoAois, gazePath, gazePathRoutes };
+    const videoAttention = sanitizeVideoAttention(result.videoAttention);
+    return { ...result, autoAois, gazePath, gazePathRoutes, videoAttention };
 };
 
 // ─── Public API ─────────────────────────────────────────────────────

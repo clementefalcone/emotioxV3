@@ -4,6 +4,7 @@ import {
     formatManualAoisForPrompt,
     parseAttentionSpread,
     parseManualAois,
+    sanitizeVideoAttention,
 } from '../ai-analysis.service';
 
 describe('parseManualAois with video timing', () => {
@@ -51,5 +52,28 @@ describe('video attention prompt blocks', () => {
         const block = formatAttentionSpreadForPrompt([{ startS: 0, endS: 20, regionCount: 4.6, areaPercent: 3.9 }]);
         expect(block).toContain('0.0–20.0s: 4.6 salient regions, 3.9% of the frame salient');
         expect(block).toContain('never as a measured emotion');
+        expect(block).toContain('"videoAttention"');
+    });
+});
+
+describe('sanitizeVideoAttention', () => {
+    it('keeps valid moments and drops unknown patterns or malformed entries', () => {
+        const result = sanitizeVideoAttention({
+            summary: '  La atención se concentra al inicio.  ',
+            moments: [
+                { startS: 0, endS: 19.6, pattern: 'concentrated', interpretation: 'Título dominante' },
+                { startS: 20, endS: 40, pattern: 'excited', interpretation: 'x' },
+                { startS: 'a', endS: 40, pattern: 'distributed', interpretation: 'x' },
+            ],
+        });
+        expect(result).toEqual({
+            summary: 'La atención se concentra al inicio.',
+            moments: [{ startS: 0, endS: 19.6, pattern: 'concentrated', interpretation: 'Título dominante' }],
+        });
+    });
+
+    it('drops the block when the summary is missing', () => {
+        expect(sanitizeVideoAttention({ moments: [] })).toBeUndefined();
+        expect(sanitizeVideoAttention(undefined)).toBeUndefined();
     });
 });

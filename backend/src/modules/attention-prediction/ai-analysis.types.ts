@@ -52,6 +52,15 @@ export interface AiAnalysisResult {
         finding: string;
         recommendation: string;
     }>;
+    videoAttention?: {
+        summary: string;
+        moments: Array<{
+            startS: number;
+            endS: number;
+            pattern: 'concentrated' | 'distributed';
+            interpretation: string;
+        }>;
+    };
     methodology: string;
     analyzedAt: string;
 }
