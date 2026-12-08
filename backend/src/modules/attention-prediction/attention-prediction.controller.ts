@@ -28,6 +28,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import { canAccessResearch, researchAccessFor, researchNotFound } from '../research/research-access';
 import { deleteAttentionGrid, parseAttentionGrid, storeAttentionGrid, writeAttentionGridFile } from './attention-grid';
+import { parseBrowserVideoFrames, writeNearestBrowserFrame } from './browser-video-frames';
 
 /**
  * Runs the unified hybrid prediction pipeline:
@@ -470,20 +471,6 @@ export const handleAttentionPredictionRoutes = async (
             const researchId = analyzeMatch[1];
             const mediaId = analyzeMatch[2];
 
-            // Validate media exists
-            const mediaResult = await pool.query(
-                'SELECT s3_key, file_name FROM media WHERE id = ? AND research_id = ?',
-                [mediaId, researchId]
-            );
-            if (mediaResult.rows.length === 0) {
-                return error('Media not found', 404, undefined, origin);
-            }
-
-            const s3Key = mediaResult.rows[0].s3_key as string;
-            const fileName = (mediaResult.rows[0].file_name as string) || 'image';
-            const mediaPath = getMediaPath(s3Key);
-            const isVideoFile = /\.(mp4|webm|mov|avi|mkv)$/i.test(fileName) || /\.(mp4|webm|mov|avi|mkv)$/i.test(s3Key);
-
             // Read research config to get heatmapData
             const researchResult = await pool.query(
                 'SELECT config FROM researches WHERE id = ? AND deleted_at IS NULL',
@@ -502,12 +489,18 @@ export const handleAttentionPredictionRoutes = async (
             const stimuli = (config.stimuli as Array<Record<string, unknown>>) || [];
             const stimulus = stimuli.find((s) => s.mediaId === mediaId);
             const heatmapData = (stimulus?.heatmapData ?? []) as Array<{ x: number; y: number; value: number }>;
+            const requestBody = event.body ? JSON.parse(event.body) : {};
+
+            const analysisSource = await resolveAnalysisSource(researchId, mediaId, stimulus, requestBody.videoFrames);
+            if ('failure' in analysisSource) {
+                return error(analysisSource.failure.message, analysisSource.failure.status, undefined, origin);
+            }
+            const { fileName, isVideoFile, extractFrame } = analysisSource;
 
             const profile = (config.analysisProfile && typeof config.analysisProfile === 'object' && Object.keys(config.analysisProfile as Record<string, unknown>).length > 0)
                 ? config.analysisProfile as import('./ai-analysis.service').AnalysisProfile
                 : undefined;
 
-            const requestBody = event.body ? JSON.parse(event.body) : {};
             const manualAois = parseManualAois(requestBody.aois ?? stimulus?.aois ?? []);
 
             // Mark as processing
@@ -528,14 +521,14 @@ export const handleAttentionPredictionRoutes = async (
                 const extractedFramePaths: string[] = [];
                 try {
                     // For video files, extract a representative frame for the AI to analyze
-                    let imagePath = mediaPath;
+                    let imagePath = analysisSource.imagePath;
                     if (isVideoFile) {
-                        imagePath = await extractVideoFrame(mediaPath);
+                        imagePath = await extractFrame();
                         extractedFramePaths.push(imagePath);
                     }
                     const momentFrames = [];
                     for (const moment of attentionMoments) {
-                        const momentFramePath = await extractVideoFrame(mediaPath, (moment.startS + moment.endS) / 2);
+                        const momentFramePath = await extractFrame((moment.startS + moment.endS) / 2);
                         extractedFramePaths.push(momentFramePath);
                         momentFrames.push({ ...moment, imagePath: momentFramePath });
                     }
@@ -898,6 +891,53 @@ async function resolveVideoPrediction(...args: VideoPredictArgs): ReturnType<typ
 // ─── Stimulus update helpers ────────────────────────────────────────
 
 type StimulusUpdate = Record<string, unknown>;
+
+type AnalysisSource =
+    | { fileName: string; isVideoFile: boolean; imagePath: string; extractFrame: (seekS?: number) => Promise<string> }
+    | { failure: { status: number; message: string } };
+
+async function resolveAnalysisSource(
+    researchId: string,
+    mediaId: string,
+    stimulus: Record<string, unknown> | undefined,
+    rawVideoFrames: unknown,
+): Promise<AnalysisSource> {
+    if (stimulus?.isLocalVideo === true) {
+        const durationS = (stimulus.attentionGridMeta as { durationS?: unknown } | undefined)?.durationS;
+        if (typeof durationS !== 'number') {
+            return { failure: { status: 422, message: `Local video ${mediaId} has no attention grid; process it before analyzing` } };
+        }
+        try {
+            const frames = parseBrowserVideoFrames(rawVideoFrames);
+            return {
+                fileName: typeof stimulus.name === 'string' ? stimulus.name : 'video',
+                isVideoFile: true,
+                imagePath: '',
+                extractFrame: async (seekS = durationS / 2) => writeNearestBrowserFrame(frames, seekS),
+            };
+        } catch (err) {
+            return { failure: { status: 400, message: err instanceof Error ? err.message : String(err) } };
+        }
+    }
+
+    const mediaResult = await pool.query(
+        'SELECT s3_key, file_name FROM media WHERE id = ? AND research_id = ?',
+        [mediaId, researchId],
+    );
+    if (mediaResult.rows.length === 0) {
+        return { failure: { status: 404, message: `Media ${mediaId} not found in research ${researchId}` } };
+    }
+    const s3Key = mediaResult.rows[0].s3_key as string;
+    const fileName = (mediaResult.rows[0].file_name as string) || 'image';
+    const mediaPath = getMediaPath(s3Key);
+    return {
+        fileName,
+        isVideoFile: /\.(mp4|webm|mov|avi|mkv)$/i.test(fileName) || /\.(mp4|webm|mov|avi|mkv)$/i.test(s3Key),
+        imagePath: mediaPath,
+        extractFrame: (seekS?: number) => extractVideoFrame(mediaPath, seekS),
+    };
+}
+
 
 /**
  * Run DINO server-side video render. Resolves video s3Key from stimulus config,
