@@ -6,25 +6,6 @@ import App from './App.tsx'
 import { configService } from './services/api/config.service'
 import apiClient from './services/api/client'
 
-/**
- * Registra el Service Worker para caché offline
- */
-const registerServiceWorker = async (): Promise<void> => {
-  if (!('serviceWorker' in navigator)) {
-    return;
-  }
-  const base = import.meta.env.BASE_URL;
-  const swUrl = `${base}sw.js`;
-  try {
-    const registration = await navigator.serviceWorker.register(swUrl, {
-      scope: base,
-    });
-    console.log('Service Worker registered:', registration.scope);
-  } catch (error) {
-    console.warn('Service Worker registration failed:', error);
-  }
-};
-
 interface BootstrapErrorScreenProps {
   error: unknown;
 }
@@ -57,9 +38,6 @@ const BootstrapErrorScreen = (props: BootstrapErrorScreenProps): ReactElement =>
 configService.init().then(async () => {
   apiClient.setBaseUrl(configService.getBaseUrl());
 
-  // Registrar Service Worker
-  void registerServiceWorker();
-  
   // AuthProvider will handle bootstrapSession() via useEffect
   // No need to call it here to avoid duplicate requests
   createRoot(document.getElementById('root')!).render(
@@ -69,8 +47,6 @@ configService.init().then(async () => {
   )
 }).catch((error) => {
   console.error('Failed to initialize app:', error);
-  void registerServiceWorker();
-  
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <BootstrapErrorScreen error={error} />
