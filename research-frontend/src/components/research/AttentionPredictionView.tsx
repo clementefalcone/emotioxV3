@@ -519,7 +519,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
     const handleDelete = useCallback(async (mediaId: string) => {
         setIsDeletingId(mediaId);
         try {
-            if (stimuli.some(s => s.mediaId === mediaId && s.isLocalVideo)) {
+            if (stimuli.some(s => s.mediaId === mediaId && s.attentionGridUrl)) {
                 await mediaService.deleteVideoAttentionGrid(research.id, mediaId);
             }
             const updated = stimuli.filter(s => s.mediaId !== mediaId);
@@ -775,6 +775,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                             predictElapsed={predictElapsed}
                             predictionError={activeStimulus.predictionError}
                             predictionStartedAt={isPredictionRunning(activeStimulus) ? activeStimulus.predictionStartedAt : undefined}
+                            attentionGridUrl={activeStimulus.attentionGridUrl}
                             initialTab={isNewStimulus ? 'aoi-editor' : undefined}
                             workflowFocusTab={workflowFocusTab}
                             onWorkflowFocusTabHandled={() => setWorkflowFocusTab(undefined)}
