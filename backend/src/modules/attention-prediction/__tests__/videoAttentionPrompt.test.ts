@@ -56,7 +56,8 @@ describe('video attention prompt blocks', () => {
         );
         expect(block).toContain('0.0–20.0s: 4.6 salient regions, 3.9% of the frame salient');
         expect(block).toContain('never as a measured emotion');
-        expect(block).toContain('Moment 1 (image 2): 0.0–20.0s, attention distributed (4.6 salient regions)');
+        expect(block).toContain('Moment 1: 0.0–20.0s, attention distributed (4.6 salient regions)');
+        expect(block).toContain('describe each moment only from its own frame');
         expect(block).toContain('do not reclassify them');
     });
 

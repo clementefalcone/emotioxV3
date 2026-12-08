@@ -228,14 +228,12 @@ export const formatAttentionSpreadForPrompt = (segments: AttentionSpreadSegment[
     const lines = segments.map(
         (segment) => `  ${segment.startS.toFixed(1)}–${segment.endS.toFixed(1)}s: ${segment.regionCount.toFixed(1)} salient regions, ${segment.areaPercent.toFixed(1)}% of the frame salient`,
     );
-    const momentLines = moments.map(
-        (moment, index) => `  Moment ${index + 1} (image ${index + 2}): ${moment.startS.toFixed(1)}–${moment.endS.toFixed(1)}s, attention ${moment.pattern} (${moment.regionCount.toFixed(1)} salient regions)`,
-    );
+    const momentLines = moments.map((moment, index) => `  ${describeMoment(moment, index)}`);
     return `
-VIDEO ATTENTION SPREAD (image 1 is the video midpoint frame; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
+VIDEO ATTENTION SPREAD (the main image is the video midpoint frame; these values cover the whole video, computed from DINO attention on the stimulus, no viewer data):
 ${lines.join('\n')}
 Fewer salient regions means attention concentrated on one element; more regions means attention distributed. Research on stimulus saliency reports a modest association between a single dominant region and higher arousal, and between multiple regions and lower arousal; valence is weakly related. Treat this as a hypothesis to combine with the scene semantics, never as a measured emotion.
-${momentLines.length > 0 ? `The following moments were selected from the data and their patterns are already decided; do not reclassify them. The images after image 1 are frames from the middle of each moment:
+${momentLines.length > 0 ? `The following moments were selected from the data and their patterns are already decided; do not reclassify them. Each moment's frame is the image right after the text "Frame for Moment N"; describe each moment only from its own frame, never from the main image:
 ${momentLines.join('\n')}
 Add a top-level key "videoAttention" to the JSON: {"summary": "2-3 sentences, phrased as a hypothesis, on how attention concentrates or spreads over the video", "moments": [{"moment": 1, "interpretation": "what is on screen in that moment's image and why it concentrates or spreads attention"}]} with one entry per moment listed above, describing only what its image shows.` : ''}
 `;
@@ -304,7 +302,13 @@ const imageToBase64 = async (imagePath: string): Promise<{ base64: string; mimeT
 interface EncodedImage {
     base64: string;
     mimeType: string;
+    caption: string;
 }
+
+export const describeMoment = (moment: AttentionMoment, index: number): string =>
+    `Moment ${index + 1}: ${moment.startS.toFixed(1)}–${moment.endS.toFixed(1)}s, attention ${moment.pattern} (${moment.regionCount.toFixed(1)} salient regions)`;
+
+const MAIN_IMAGE_CAPTION = 'Main image (use it for context, autoAois, gaze path and attention flow):';
 
 const analyzeWithGemini = async (
     images: EncodedImage[],
@@ -326,7 +330,7 @@ const analyzeWithGemini = async (
     });
 
     const result = await model.generateContent([
-        ...images.map(({ base64, mimeType }) => ({ inlineData: { data: base64, mimeType } })),
+        ...images.flatMap(({ base64, mimeType, caption }) => [{ text: caption }, { inlineData: { data: base64, mimeType } }]),
         { text: userPrompt },
     ]);
 
@@ -353,7 +357,10 @@ const analyzeWithOpenAI = async (
             {
                 role: 'user',
                 content: [
-                    ...images.map(({ base64, mimeType }) => ({ type: 'image_url' as const, image_url: { url: `data:${mimeType};base64,${base64}`, detail: 'high' as const } })),
+                    ...images.flatMap(({ base64, mimeType, caption }) => [
+                        { type: 'text' as const, text: caption },
+                        { type: 'image_url' as const, image_url: { url: `data:${mimeType};base64,${base64}`, detail: 'high' as const } },
+                    ]),
                     { type: 'text', text: userPrompt },
                 ],
             },
@@ -905,7 +912,10 @@ export const analyzeAttentionWithAI = async (
     activeSystemPrompt = (customPrompt && customPrompt.trim()) || DEFAULT_ATTENTION_PROMPT;
 
     const momentFrames = promptContext.momentFrames ?? [];
-    const images = await Promise.all([imagePath, ...momentFrames.map((frame) => frame.imagePath)].map(imageToBase64));
+    const images = await Promise.all([
+        { path: imagePath, caption: MAIN_IMAGE_CAPTION },
+        ...momentFrames.map((frame, index) => ({ path: frame.imagePath, caption: `Frame for ${describeMoment(frame, index)}:` })),
+    ].map(async ({ path: framePath, caption }) => ({ ...(await imageToBase64(framePath)), caption })));
     const heatmapSummary = summarizeHeatmap(heatmapData);
     const userPrompt = buildUserPrompt(heatmapSummary, fileName, profile, promptContext);
 
