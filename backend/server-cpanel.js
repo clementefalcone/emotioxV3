@@ -5,6 +5,7 @@
 
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 
+require('./dist/utils/trim-log-file').trimLogFile(require('path').join(__dirname, 'stderr.log'), 20 * 1024 * 1024, 5 * 1024 * 1024);
 process.stdout.write = process.stderr.write.bind(process.stderr);
 
 const express = require('express');
