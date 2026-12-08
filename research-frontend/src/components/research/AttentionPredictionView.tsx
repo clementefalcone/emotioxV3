@@ -8,7 +8,8 @@ import { researchKeys } from '../../hooks/useResearchQuery';
 import { FileUploadAdvanced, type UploadedFile } from '../ui/FileUploadAdvanced';
 import { AttentionPredictionCard } from './AttentionPredictionCard';
 import { LocalVideoAttentionCard, type LocalVideoAttentionMeta } from './LocalVideoAttentionCard';
-import { rememberLocalVideo } from '../../utils/localVideoRegistry';
+import { findLocalVideo, rememberLocalVideo } from '../../utils/localVideoRegistry';
+import { captureVideoFrames } from '../../utils/captureVideoFrames';
 import { useAttentionGrid } from '../../hooks/useAttentionGrid';
 import { computeAoiGridShare } from '../../utils/aoiTimeRanges';
 import { buildAttentionSpreadSegments } from '../../utils/attentionSpread';
@@ -340,7 +341,11 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                 ...(attentionGrid ? { timeRanges: a.timeRanges, attentionPercent: computeAoiGridShare(a, attentionGrid) } : {}),
             }));
             const attentionSpread = attentionGrid ? buildAttentionSpreadSegments(attentionGrid, ATTENTION_SPREAD_SEGMENTS) : undefined;
-            await mediaService.analyzeAttention(research.id, mediaId, aoiPayload, attentionSpread);
+            const localVideo = stimuli.some(s => s.mediaId === mediaId && s.isLocalVideo) ? findLocalVideo(mediaId) : null;
+            const videoFrames = localVideo && attentionGrid && attentionSpread
+                ? await captureVideoFrames(localVideo.url, [attentionGrid.durationS / 2, ...attentionSpread.map(segment => (segment.startS + segment.endS) / 2)])
+                : undefined;
+            await mediaService.analyzeAttention(research.id, mediaId, aoiPayload, { attentionSpread, videoFrames });
             queryClient.invalidateQueries({ queryKey: researchKeys.detail(research.id) });
         } catch {
             // User can retry via header button
@@ -348,7 +353,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
             stopAnalyzeTimer();
             setIsProcessing(false);
         }
-    }, [research.id, queryClient, startAnalyzeTimer, stopAnalyzeTimer, attentionGrid]);
+    }, [research.id, queryClient, startAnalyzeTimer, stopAnalyzeTimer, attentionGrid, stimuli]);
 
     const handleAoiSkippedChange = useCallback(async (skipped: boolean, mediaId: string) => {
         const updated = stimuli.map(s =>
@@ -537,14 +542,15 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
         }
     }, [stimuli, persistStimuli, research.id]);
 
-    const showAiPanel = Boolean(activeStimulus) && !activeStimulus?.isLocalVideo;
+    const showAiPanel = Boolean(activeStimulus);
     const isNewStimulus = activeStimulus
         ? isNewAttentionStimulus(activeStimulus.processedAt, hasAnalysis)
         : false;
     const heatmapPointCount = activeStimulus?.heatmapData?.length ?? 0;
-    const hasHeatmapOrVideo = heatmapPointCount > 0 || Boolean(activeStimulus?.heatmapVideoUrl);
+    const hasVideoHeatmap = Boolean(activeStimulus?.heatmapVideoUrl || activeStimulus?.attentionGridUrl);
+    const hasHeatmapOrVideo = heatmapPointCount > 0 || hasVideoHeatmap;
     const needsHeatmapRegeneration = Boolean(
-        activeStimulus && hasAnalysis && heatmapPointCount === 0 && !activeStimulus?.heatmapVideoUrl,
+        activeStimulus && hasAnalysis && heatmapPointCount === 0 && !hasVideoHeatmap,
     );
     const isLegacyStimulus = activeStimulus
         ? isLegacyAttentionStimulus(
@@ -553,9 +559,76 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
             hasAnalysis,
             liveAois.length,
             Boolean(activeStimulus.aoiSkipped),
-            Boolean(activeStimulus.heatmapVideoUrl),
+            hasVideoHeatmap,
         )
         : false;
+
+    const renderPredictionCard = (stimulus: StimulusItem, imageUrl: string) => (
+        <AttentionPredictionCard
+            className="min-h-0 flex-1"
+            imageUrl={imageUrl}
+            title={stimulus.name}
+            heatmapData={stimulus.heatmapData}
+            onDelete={() => handleDelete(stimulus.mediaId)}
+            isDeleting={isDeletingId === stimulus.mediaId}
+            researchId={research.id}
+            stimulusMediaId={stimulus.mediaId}
+            isVideo={stimulus.isVideo}
+            videoFrames={stimulus.frames}
+            aiAnalysis={aiAnalysis}
+            pendingImportAois={pendingImportAois}
+            onImportAoisDone={() => setPendingImportAois(undefined)}
+            onAddMore={() => setShowUploadModal(true)}
+            onRunAnalysis={(aois) => void runAnalysis(stimulus.mediaId, aois)}
+            onRunPrediction={stimulus.isLocalVideo ? undefined : stimulus.isVideo
+                ? (aois) => {
+                    const videoUrl = stimulus.url.startsWith('http') ? stimulus.url : resolveMediaUrl(stimulus.url);
+                    void processVideoStimulus(stimulus, videoUrl, aois);
+                }
+                : (aois) => void runPrediction(stimulus.mediaId, aois)}
+            isPredicting={isPredicting}
+            predictElapsed={predictElapsed}
+            predictionError={stimulus.predictionError}
+            predictionStartedAt={isPredictionRunning(stimulus) ? stimulus.predictionStartedAt : undefined}
+            attentionGrid={attentionGrid}
+            initialTab={isNewStimulus ? 'aoi-editor' : undefined}
+            workflowFocusTab={workflowFocusTab}
+            onWorkflowFocusTabHandled={() => setWorkflowFocusTab(undefined)}
+            isCriteriaDrawerOpen={isPromptOpen}
+            aoiSkipped={Boolean(stimulus.aoiSkipped)}
+            onAoiSkippedChange={(skipped) => void handleAoiSkippedChange(skipped, stimulus.mediaId)}
+            onAoiListChange={setLiveAois}
+            autoPresets={stimulus.autoPresets as { blur: number; opacity: number; threshold: number } | undefined}
+            isAnalyzing={isProcessing}
+            analyzeElapsed={analyzeElapsed}
+            onProcessVideo={stimulus.isVideo && !stimulus.isLocalVideo ? (aois?: ManualAOI[]) => {
+                const videoUrl = stimulus.url.startsWith('http') ? stimulus.url : resolveMediaUrl(stimulus.url);
+                void processVideoStimulus(stimulus, videoUrl, aois ?? liveAois);
+            } : undefined}
+            videoProgress={videoProgress}
+            onDismissVideoProgress={() => setVideoProgress(null)}
+            thermalMap={stimulus.thermalMap}
+            thermalMapWidth={stimulus.thermalMapWidth}
+            thermalMapHeight={stimulus.thermalMapHeight}
+            heatmapVideoUrl={stimulus.heatmapVideoUrl}
+            overlayOnlyUrl={stimulus.overlayOnlyUrl}
+            gridMetadata={stimulus.gridMetadata}
+            headerExtra={
+                <button
+                    type="button"
+                    onClick={() => setIsPromptOpen(true)}
+                    className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md transition-colors bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200"
+                    title="Edit analysis criteria"
+                >
+                    <Settings2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="text-gray-500">Criteria</span>
+                    <span className="max-w-[180px] truncate rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                        {activeCriteriaLabel}
+                    </span>
+                </button>
+            }
+        />
+    );
 
     return (
         <div className="flex h-full overflow-hidden">
@@ -730,6 +803,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                         isDeleting={isDeletingId === activeStimulus.mediaId}
                         onDelete={() => void handleDelete(activeStimulus.mediaId)}
                         onGridStored={() => void queryClient.invalidateQueries({ queryKey: researchKeys.detail(research.id) })}
+                        renderViewer={(videoUrl) => renderPredictionCard(activeStimulus, videoUrl)}
                     />
                 ) : activeStimulus ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -757,70 +831,7 @@ export const AttentionPredictionView = ({ research, stimulusId }: AttentionPredi
                                 )}
                             </div>
                         )}
-                        <AttentionPredictionCard
-                            className="min-h-0 flex-1"
-                            imageUrl={activeStimulus.url}
-                            title={activeStimulus.name}
-                            heatmapData={activeStimulus.heatmapData}
-                            onDelete={() => handleDelete(activeStimulus.mediaId)}
-                            isDeleting={isDeletingId === activeStimulus.mediaId}
-                            researchId={research.id}
-                            stimulusMediaId={activeStimulus.mediaId}
-                            isVideo={activeStimulus.isVideo}
-                            videoFrames={activeStimulus.frames}
-                            aiAnalysis={aiAnalysis}
-                            pendingImportAois={pendingImportAois}
-                            onImportAoisDone={() => setPendingImportAois(undefined)}
-                            onAddMore={() => setShowUploadModal(true)}
-                            onRunAnalysis={(aois) => void runAnalysis(activeStimulus.mediaId, aois)}
-                            onRunPrediction={activeStimulus.isVideo
-                                ? (aois) => {
-                                    const videoUrl = activeStimulus.url.startsWith('http') ? activeStimulus.url : resolveMediaUrl(activeStimulus.url);
-                                    void processVideoStimulus(activeStimulus, videoUrl, aois);
-                                }
-                                : (aois) => void runPrediction(activeStimulus.mediaId, aois)}
-                            isPredicting={isPredicting}
-                            predictElapsed={predictElapsed}
-                            predictionError={activeStimulus.predictionError}
-                            predictionStartedAt={isPredictionRunning(activeStimulus) ? activeStimulus.predictionStartedAt : undefined}
-                            attentionGrid={attentionGrid}
-                            initialTab={isNewStimulus ? 'aoi-editor' : undefined}
-                            workflowFocusTab={workflowFocusTab}
-                            onWorkflowFocusTabHandled={() => setWorkflowFocusTab(undefined)}
-                            isCriteriaDrawerOpen={isPromptOpen}
-                            aoiSkipped={Boolean(activeStimulus.aoiSkipped)}
-                            onAoiSkippedChange={(skipped) => void handleAoiSkippedChange(skipped, activeStimulus.mediaId)}
-                            onAoiListChange={setLiveAois}
-                            autoPresets={activeStimulus.autoPresets as { blur: number; opacity: number; threshold: number } | undefined}
-                            isAnalyzing={isProcessing}
-                            analyzeElapsed={analyzeElapsed}
-                            onProcessVideo={activeStimulus.isVideo ? (aois?: ManualAOI[]) => {
-                                const videoUrl = activeStimulus.url.startsWith('http') ? activeStimulus.url : resolveMediaUrl(activeStimulus.url);
-                                void processVideoStimulus(activeStimulus, videoUrl, aois ?? liveAois);
-                            } : undefined}
-                            videoProgress={videoProgress}
-                            onDismissVideoProgress={() => setVideoProgress(null)}
-                            thermalMap={activeStimulus.thermalMap}
-                            thermalMapWidth={activeStimulus.thermalMapWidth}
-                            thermalMapHeight={activeStimulus.thermalMapHeight}
-                            heatmapVideoUrl={activeStimulus.heatmapVideoUrl}
-                            overlayOnlyUrl={activeStimulus.overlayOnlyUrl}
-                            gridMetadata={activeStimulus.gridMetadata}
-                            headerExtra={
-                                <button
-                                    type="button"
-                                    onClick={() => setIsPromptOpen(true)}
-                                    className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md transition-colors bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200"
-                                    title="Edit analysis criteria"
-                                >
-                                    <Settings2 className="w-3.5 h-3.5 shrink-0" />
-                                    <span className="text-gray-500">Criteria</span>
-                                    <span className="max-w-[180px] truncate rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                                        {activeCriteriaLabel}
-                                    </span>
-                                </button>
-                            }
-                        />
+                        {renderPredictionCard(activeStimulus, activeStimulus.url)}
 
                     </div>
                 ) : (

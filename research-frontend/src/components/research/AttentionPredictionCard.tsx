@@ -57,6 +57,7 @@ import { StimulusFullscreenModal } from './StimulusFullscreenModal';
 import type { VideoFrameData } from './VideoFrameScrubber';
 import { computeAoiGridShare, isAoiActiveAt } from '../../utils/aoiTimeRanges';
 import { AttentionSpreadChart } from './AttentionSpreadChart';
+import { AttentionGridVideo } from './AttentionGridVideo';
 import type { AttentionGrid } from '../../utils/videoAttentionGrid';
 import type { AoiTimeRange } from '../../types/attentionPrediction.types';
 
@@ -1159,8 +1160,9 @@ export const AttentionPredictionCard = ({
 
     /* ── Gates ── */
     const predictionGateOpen = canRunPredictionGate(aoiList.length, aoiSkipped);
-    const analysisGateOpen = canRunAnalysisGate(heatmapData.length, aoiList.length, aoiSkipped, Boolean(heatmapVideoUrl));
-    const hasHeatmap = heatmapData.length > 0 || Boolean(heatmapVideoUrl);
+    const hasVideoHeatmap = Boolean(heatmapVideoUrl || (isVideo && attentionGrid));
+    const analysisGateOpen = canRunAnalysisGate(heatmapData.length, aoiList.length, aoiSkipped, hasVideoHeatmap);
+    const hasHeatmap = heatmapData.length > 0 || hasVideoHeatmap;
 
     const handlePredictClick = (): void => {
         if (!onRunPrediction) return;
@@ -1584,7 +1586,7 @@ export const AttentionPredictionCard = ({
                                         playsInline
                                         preload="metadata"
                                         className="max-w-full max-h-full block"
-                                        style={{ display: (activeTab === 'heatmap' && (heatmapVideoUrl || videoFrames.length > 0)) ? 'none' : 'block' }}
+                                        style={{ display: (activeTab === 'heatmap' && (hasVideoHeatmap || videoFrames.length > 0)) ? 'none' : 'block' }}
                                     />
                                     {activeTab === 'heatmap' && heatmapVideoUrl && (
                                         <video
@@ -1599,7 +1601,15 @@ export const AttentionPredictionCard = ({
                                             data-testid="heatmap-video"
                                         />
                                     )}
-                                    {activeTab === 'heatmap' && !heatmapVideoUrl && (
+                                    {activeTab === 'heatmap' && !heatmapVideoUrl && attentionGrid && (
+                                        <AttentionGridVideo
+                                            videoUrl={imageUrl}
+                                            grid={attentionGrid}
+                                            videoRef={heatmapVideoRef}
+                                            onTimeUpdate={setHeatmapVideoTime}
+                                        />
+                                    )}
+                                    {activeTab === 'heatmap' && !heatmapVideoUrl && !attentionGrid && (
                                         <VideoThermalGrid
                                             heatmapData={heatmapData}
                                             videoUrl={imageUrl}
@@ -1611,7 +1621,7 @@ export const AttentionPredictionCard = ({
                                     )}
                             </div>
                         )}
-                        {isVideo && activeTab === 'heatmap' && heatmapVideoUrl && attentionGrid && (
+                        {isVideo && activeTab === 'heatmap' && attentionGrid && (
                             <AttentionSpreadChart grid={attentionGrid} currentTime={heatmapVideoTime} onSeek={seekHeatmapVideo} />
                         )}
 

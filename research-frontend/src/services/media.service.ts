@@ -254,12 +254,16 @@ class MediaService {
         researchId: string,
         mediaId: string,
         manualAois?: Array<{ label: string; x: number; y: number; width: number; height: number; timeRanges?: AoiTimeRange[]; attentionPercent?: number }>,
-        attentionSpread?: Array<{ startS: number; endS: number; regionCount: number; areaPercent: number }>,
+        { attentionSpread, videoFrames }: {
+            attentionSpread?: Array<{ startS: number; endS: number; regionCount: number; areaPercent: number }>;
+            videoFrames?: Array<{ timeS: number; image: string }>;
+        } = {},
     ): Promise<{ analysis: AiAnalysisResult; status: string }> {
         try {
             const body = {
                 ...(manualAois && manualAois.length > 0 ? { aois: manualAois } : {}),
                 ...(attentionSpread && attentionSpread.length > 0 ? { attentionSpread } : {}),
+                ...(videoFrames && videoFrames.length > 0 ? { videoFrames } : {}),
             };
 
             await apiClient.post<{ status: string }>(
