@@ -67,6 +67,15 @@ export interface AiAnalysisResult {
         dominantBrand: string;
         recommendation: string;
     };
+    videoAttention?: {
+        summary: string;
+        moments: Array<{
+            startS: number;
+            endS: number;
+            pattern: 'concentrated' | 'distributed';
+            interpretation: string;
+        }>;
+    };
     methodology: string;
     analyzedAt: string;
 }

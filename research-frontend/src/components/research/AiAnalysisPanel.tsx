@@ -18,10 +18,19 @@ import {
     RefreshCw,
     Lightbulb,
     BookOpen,
+    Activity,
 } from 'lucide-react';
 import type { AiAnalysisResult } from '../../types/aiAnalysis.types';
 import type { ManualAOI } from '../../types/attentionPrediction.types';
 import { reconcileAutoAoisWithManual } from '../../utils/attentionPrediction.utils';
+
+const VIDEO_ATTENTION_PATTERN_LABELS: Record<'concentrated' | 'distributed', string> = {
+    concentrated: 'Atención concentrada',
+    distributed: 'Atención repartida',
+};
+
+const formatVideoTime = (seconds: number): string =>
+    `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
 
 interface AiAnalysisPanelProps {
     analysis: AiAnalysisResult | null;
@@ -614,6 +623,23 @@ export const AiAnalysisPanel = ({
                         ))}
                     </div>
                 </Section>
+
+                {analysis.videoAttention && (
+                    <Section title="Atención a lo largo del video" icon={<Activity className="h-4 w-4" />}>
+                        <div className="mt-3 flex flex-col gap-3" data-testid="video-attention-section">
+                            <p className="text-xs text-slate-600">{analysis.videoAttention.summary}</p>
+                            {analysis.videoAttention.moments.map((moment) => (
+                                <div key={`${moment.startS}-${moment.endS}`} className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3">
+                                    <span className="text-xs font-semibold text-slate-800">
+                                        {formatVideoTime(moment.startS)}–{formatVideoTime(moment.endS)} · {VIDEO_ATTENTION_PATTERN_LABELS[moment.pattern]}
+                                    </span>
+                                    <p className="text-xs text-slate-600">{moment.interpretation}</p>
+                                </div>
+                            ))}
+                            <p className="text-[11px] text-slate-500">Hipótesis estimada desde el estímulo, no una medición de emoción.</p>
+                        </div>
+                    </Section>
+                )}
 
                 {/* Brand Attention (Hosseini 2024) */}
                 {analysis.brandAttention && analysis.brandAttention.logos.length > 0 && (
