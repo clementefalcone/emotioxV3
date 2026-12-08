@@ -697,6 +697,7 @@ export async function extractVideoFrame(videoPath: string): Promise<string> {
         '-y', outPath,
     ]);
 
+    console.info(JSON.stringify({ event: 'video_frame_extracted', videoPath, durationS, seekS: seekTo }));
     return outPath;
 }
 

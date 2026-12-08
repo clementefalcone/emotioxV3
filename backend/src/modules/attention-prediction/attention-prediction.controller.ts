@@ -25,6 +25,7 @@ import { isTasedServiceAvailable } from './tased-client';
 import { registerJob, broadcastProgress, removeJob, findProcessingJobId } from './video-prediction-jobs';
 import pool from '../../config/database';
 import crypto from 'crypto';
+import fs from 'fs';
 import { canAccessResearch, researchAccessFor, researchNotFound } from '../research/research-access';
 import { deleteAttentionGrid, parseAttentionGrid, storeAttentionGrid, writeAttentionGridFile } from './attention-grid';
 
@@ -529,6 +530,8 @@ export const handleAttentionPredictionRoutes = async (
                         framePath = await extractVideoFrame(mediaPath);
                         imagePath = framePath;
                     }
+                    const imageSha1 = crypto.createHash('sha1').update(fs.readFileSync(imagePath)).digest('hex');
+                    console.info(JSON.stringify({ event: 'ai_analysis_input', researchId, mediaId, imagePath, imageSha1 }));
 
                     const customPrompt = typeof config.attentionPrompt === 'string' ? config.attentionPrompt : undefined;
                     const analysis = await analyzeAttentionWithAI(
