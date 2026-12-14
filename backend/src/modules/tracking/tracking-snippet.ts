@@ -178,26 +178,14 @@ function pageAddress(url){
     return cut===-1?url:url.slice(0,cut);
 }
 
-function maskText(value){return value.replace(/\\S/g,"*");}
-
-function maskedPageHtml(){
+function pageHtmlWithoutFieldValues(){
     var root=document.documentElement.cloneNode(true);
     var hidden=root.querySelectorAll("script,noscript,template");
     for(var i=0;i<hidden.length;i++)hidden[i].parentNode.removeChild(hidden[i]);
-    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),node;
-    while((node=walker.nextNode())){
-        if(node.parentNode&&node.parentNode.nodeName==="STYLE")continue;
-        node.nodeValue=maskText(node.nodeValue);
-    }
     var fields=root.querySelectorAll("input,option");
     for(var j=0;j<fields.length;j++)fields[j].removeAttribute("value");
-    var labelled=root.querySelectorAll("[alt],[title],[aria-label],[placeholder]");
-    for(var k=0;k<labelled.length;k++){
-        ["alt","title","aria-label","placeholder"].forEach(function(attr){
-            var value=labelled[k].getAttribute(attr);
-            if(value)labelled[k].setAttribute(attr,maskText(value));
-        });
-    }
+    var textareas=root.querySelectorAll("textarea");
+    for(var k=0;k<textareas.length;k++)textareas[k].textContent="";
     return root.outerHTML;
 }
 
@@ -319,7 +307,7 @@ function createSession(){
                 }
                 function sendSnapshot(inlinedCSS){
                     try{
-                        var html=maskedPageHtml();
+                        var html=pageHtmlWithoutFieldValues();
                         html=html.replace(/<link[^>]*rel\\s*=\\s*["']stylesheet["'][^>]*>/gi,"");
                         html=html.replace(/<link[^>]*type\\s*=\\s*["']text\\/css["'][^>]*>/gi,"");
                         if(html.indexOf("</head>")!==-1){
@@ -388,7 +376,6 @@ function startRrwebRecording(){
         inlineStylesheet:true,
         recordCanvas:false,
         maskAllInputs:true,
-        maskTextSelector:"*",
         sampling:{mousemove:50,mouseInteraction:true,scroll:150,input:"last"},
         collectFonts:true,
         inlineImages:false,

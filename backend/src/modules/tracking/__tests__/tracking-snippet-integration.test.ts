@@ -1124,7 +1124,7 @@ describe('generateTrackingSnippet — consent decisions are recorded on the serv
 
 describe('generateTrackingSnippet — only what the study needs leaves the page', () => {
     const js = generateTrackingSnippet(defaultConfig);
-    const pageAddress = new Function(`${js.slice(js.indexOf('function pageAddress('), js.indexOf('function maskText('))}return pageAddress;`)() as (url: string) => string;
+    const pageAddress = new Function(`${js.slice(js.indexOf('function pageAddress('), js.indexOf('function pageHtmlWithoutFieldValues('))}return pageAddress;`)() as (url: string) => string;
 
     it('keeps the page path and drops query strings and fragments, where personal data travels', () => {
         expect(pageAddress('https://shop.example.com/pedido?email=juan@mail.com&id=9#pago')).toBe('https://shop.example.com/pedido');
@@ -1133,10 +1133,15 @@ describe('generateTrackingSnippet — only what the study needs leaves the page'
         expect(pageAddress('')).toBe('');
     });
 
-    it('records the screen with every text masked and without inlining images', () => {
-        expect(js).toContain('maskTextSelector:"*"');
+    it('records the screen with site text visible, form inputs masked and images not inlined', () => {
+        expect(js).not.toContain('maskTextSelector');
         expect(js).toContain('inlineImages:false');
         expect(js).toContain('maskAllInputs:true');
+    });
+
+    it('snapshots the page with its text and only clears form field values', () => {
+        expect(js).not.toContain('maskText');
+        expect(js).toContain('var html=pageHtmlWithoutFieldValues();');
     });
 
     it('sends clicks without the clicked text', () => {
