@@ -501,43 +501,14 @@ describe('getTrackedPages', () => {
 // ─── savePageSnapshot ───────────────────────────────────────────────
 
 describe('savePageSnapshot', () => {
-    it('saves snapshot when page exists without one', async () => {
-        mockQuery
-            .mockResolvedValueOnce({ rows: [{ id: 'p1', page_snapshot: null }] }) // SELECT
-            .mockResolvedValueOnce({ rows: [] }); // UPDATE
-
-        await savePageSnapshot('r1', '/home', '<html>snapshot</html>');
-
-        expect(mockQuery).toHaveBeenCalledTimes(2);
-        expect(mockQuery.mock.calls[1][1]).toEqual(['<html>snapshot</html>', 'r1', '/home']);
-    });
-
-    it('does not overwrite existing snapshot', async () => {
-        mockQuery.mockResolvedValueOnce({ rows: [{ id: 'p1', page_snapshot: '<html>old</html>' }] });
-
-        await savePageSnapshot('r1', '/home', '<html>new</html>');
-
-        // Only the SELECT query, no UPDATE
-        expect(mockQuery).toHaveBeenCalledTimes(1);
-    });
-
-    it('does nothing when page not found', async () => {
+    it('replaces the page snapshot with the latest one, under the url the session stored', async () => {
         mockQuery.mockResolvedValueOnce({ rows: [] });
 
-        await savePageSnapshot('r1', '/nonexistent', '<html>x</html>');
+        await savePageSnapshot('r1', 'https://www.emotio.cx/es/', '<html>new</html>');
 
         expect(mockQuery).toHaveBeenCalledTimes(1);
-    });
-
-    it('finds the page under the url the session stored', async () => {
-        mockQuery
-            .mockResolvedValueOnce({ rows: [{ id: 'p1', page_snapshot: null }] })
-            .mockResolvedValueOnce({ rows: [] });
-
-        await savePageSnapshot('r1', 'https://www.emotio.cx/es/', '<html>x</html>');
-
-        expect(mockQuery.mock.calls[0][1]).toEqual(['r1', 'https://emotio.cx/es']);
-        expect(mockQuery.mock.calls[1][1]).toEqual(['<html>x</html>', 'r1', 'https://emotio.cx/es']);
+        expect(mockQuery.mock.calls[0][0]).toBe('UPDATE tracking_pages SET page_snapshot = ? WHERE research_id = ? AND page_url = ?');
+        expect(mockQuery.mock.calls[0][1]).toEqual(['<html>new</html>', 'r1', 'https://emotio.cx/es']);
     });
 });
 

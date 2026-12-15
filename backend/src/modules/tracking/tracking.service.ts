@@ -559,18 +559,10 @@ export const savePageSnapshot = async (
     pageUrl: string,
     html: string
 ): Promise<void> => {
-    const sessionPageUrl = normalizePageUrl(pageUrl);
-    // Only save if no snapshot exists yet for this page
-    const existing = await pool.query(
-        'SELECT id, page_snapshot FROM tracking_pages WHERE research_id = ? AND page_url = ?',
-        [researchId, sessionPageUrl]
+    await pool.query(
+        'UPDATE tracking_pages SET page_snapshot = ? WHERE research_id = ? AND page_url = ?',
+        [html, researchId, normalizePageUrl(pageUrl)]
     );
-    if (existing.rows.length > 0 && !existing.rows[0].page_snapshot) {
-        await pool.query(
-            'UPDATE tracking_pages SET page_snapshot = ? WHERE research_id = ? AND page_url = ?',
-            [html, researchId, sessionPageUrl]
-        );
-    }
 };
 
 // ─── Friction Summary ───────────────────────────────────────────────
