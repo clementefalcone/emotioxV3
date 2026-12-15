@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { ManualAOI } from '../../types/attentionPrediction.types';
+import { ManualAoiOutline } from './ManualAoiOutline';
 import { isAoiActiveAt } from '../../utils/aoiTimeRanges';
 import { containedMediaRect, type MediaRect } from '../../utils/attentionGridOverlay';
 
@@ -42,16 +43,7 @@ export const VideoAoiOverlay = ({ videoRef, aois, colors, currentTime, isSideByS
     return (
         <div className="pointer-events-none absolute" style={frameRect} data-testid="video-aoi-overlay">
             {aois.map((aoi, index) => isAoiActiveAt(aoi.timeRanges, currentTime) && (
-                <div
-                    key={aoi.id}
-                    className="absolute rounded-sm border-2"
-                    style={{
-                        left: `${aoi.x}%`, top: `${aoi.y}%`,
-                        width: `${aoi.width}%`, height: `${aoi.height}%`,
-                        borderColor: colors[index % colors.length],
-                        backgroundColor: `${colors[index % colors.length]}22`,
-                    }}
-                />
+                <ManualAoiOutline key={aoi.id} aoi={aoi} color={colors[index % colors.length]} />
             ))}
         </div>
     );

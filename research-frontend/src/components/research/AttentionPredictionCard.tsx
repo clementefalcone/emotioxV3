@@ -45,6 +45,7 @@ import { StimulusOverlayFrame, ZoomControls, STIMULUS_TRANSFORM_CONTENT_STYLE } 
 import { generateGridAois } from '../../utils/gridAoiGenerator';
 import { AoiTimelineBar } from './AoiTimelineBar';
 import { VideoAoiOverlay } from './VideoAoiOverlay';
+import { ManualAoiOutline } from './ManualAoiOutline';
 import { AI_AOI_LEVEL_COLORS, paintZoneOutlines, type ZoneOutline } from '../../utils/zoneOutlinePainter';
 import { HeatmapSettingsModal, DEFAULT_SETTINGS, type HeatmapPoint, type HeatmapSettings, type HeatmapViewSettings } from './HeatmapSettingsModal';
 import { MapModeControlBar } from './MapModeControlBar';
@@ -1783,17 +1784,7 @@ export const AttentionPredictionCard = ({
                                                             />
                                                         );
                                                     }
-                                                    return (
-                                                        <div
-                                                            key={aoi.id}
-                                                            className="absolute pointer-events-none border-2 rounded-sm"
-                                                            style={{
-                                                                left: `${aoi.x}%`, top: `${aoi.y}%`,
-                                                                width: `${aoi.width}%`, height: `${aoi.height}%`,
-                                                                borderColor: color, backgroundColor: `${color}22`,
-                                                            }}
-                                                        />
-                                                    );
+                                                    return <ManualAoiOutline key={aoi.id} aoi={aoi} color={color} />;
                                                 })}
 
                                                 {isAoiEditMode && aoiCurrent && aoiCurrent.w > 0 && (
@@ -1908,6 +1899,34 @@ export const AttentionPredictionCard = ({
                     spotlightSettings={spotlightSettings}
                     coldSettings={coldSettings}
                     onLiveChange={applyHeatmapViewSettings}
+                    layerControls={(
+                        <LayerToggles
+                            layers={layers}
+                            hasHeatmap={hasHeatmap}
+                            displayAutoAois={displayAutoAois}
+                            computedAois={computedAois}
+                            gazeRoutes={gazeRoutes}
+                            onToggleLayer={toggleLayer}
+                            onApplyComposite={applyCompositeLayers}
+                        />
+                    )}
+                    layerOverlays={(
+                        <>
+                            {layers.aiAois && <AiAoiOverlay autoAois={displayAutoAois} importedLabels={importedAiLabels} />}
+                            {layers.manualAois && computedAois.map((aoi, index) => (
+                                <ManualAoiOutline key={aoi.id} aoi={aoi} color={AOI_COLORS[index % AOI_COLORS.length]} />
+                            ))}
+                            {layers.gaze && gazeRoutes.map(route => (
+                                <GazePathOverlay
+                                    key={route.id}
+                                    gazePath={route.fixations}
+                                    visible={visibleRoutes.has(route.id)}
+                                    routeColor={ROUTE_COLORS[route.id] ?? '#8B5CF6'}
+                                    markerId={`settings-${route.id}`}
+                                />
+                            ))}
+                        </>
+                    )}
                     onConfirm={confirmHeatmapSettings}
                     onCancel={cancelHeatmapSettings}
                 />,

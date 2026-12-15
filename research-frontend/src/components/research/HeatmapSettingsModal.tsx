@@ -1,15 +1,16 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { toPng } from 'html-to-image';
 import { cn } from '../../lib/utils';
 import { HeatmapRenderer } from '../results/cognitive-task/components/HeatmapRenderer';
 import { SpotlightRenderer } from '../results/cognitive-task/components/SpotlightRenderer';
 import { ColdMapRenderer } from '../results/cognitive-task/components/ColdMapRenderer';
+import { StimulusOverlayFrame } from './StimulusOverlayFrame';
+import { useViewportHeight } from '../../hooks/useViewportHeight';
 import {
     ACTIVE_HEATMAP_MAP_MODES,
     getHeatmapMapModeLabel,
     resolveHeatmapVisualProfile,
-    STIMULUS_MEDIA_FIT_CLASS,
-    STIMULUS_VIEWPORT_MAX_HEIGHT_CLASS,
+    STIMULUS_MEDIA_FIT_FLEX_CLASS,
     type HeatmapMapMode,
     type SpotlightSettings,
     type ColdMapSettings,
@@ -95,6 +96,8 @@ interface HeatmapSettingsModalProps {
     spotlightSettings: SpotlightSettings;
     coldSettings: ColdMapSettings;
     onLiveChange: (view: HeatmapViewSettings) => void;
+    layerControls: ReactNode;
+    layerOverlays: ReactNode;
     onConfirm: () => void;
     onCancel: () => void;
 }
@@ -107,9 +110,12 @@ export const HeatmapSettingsModal = ({
     spotlightSettings,
     coldSettings,
     onLiveChange,
+    layerControls,
+    layerOverlays,
     onConfirm,
     onCancel,
 }: HeatmapSettingsModalProps) => {
+    const previewMaxHeight = useViewportHeight() - 140;
     const [local, setLocal] = useState<HeatmapSettings>({ ...settings });
     const [localMapMode, setLocalMapMode] = useState<HeatmapMapMode>(mapMode);
     const [localSpotlight, setLocalSpotlight] = useState<SpotlightSettings>({ ...spotlightSettings });
@@ -234,16 +240,22 @@ export const HeatmapSettingsModal = ({
                             </button>
                         </div>
 
+                        <div className="-mx-4 mb-3 border-y">{layerControls}</div>
+
                         <div ref={previewRef} className="rounded-lg overflow-hidden border bg-gray-100">
-                            <SettingsPreview
-                                settingsTab={settingsTab}
-                                imageUrl={imageUrl}
-                                heatmapData={heatmapData}
-                                mapMode={debouncedMapMode}
-                                local={debouncedLocal}
-                                spotlight={debouncedSpotlight}
-                                cold={debouncedCold}
-                            />
+                            <StimulusOverlayFrame maxDisplayHeightPx={previewMaxHeight}>
+                                <SettingsPreview
+                                    settingsTab={settingsTab}
+                                    imageUrl={imageUrl}
+                                    heatmapData={heatmapData}
+                                    mapMode={debouncedMapMode}
+                                    local={debouncedLocal}
+                                    spotlight={debouncedSpotlight}
+                                    cold={debouncedCold}
+                                    maxHeightPx={previewMaxHeight}
+                                />
+                                {layerOverlays}
+                            </StimulusOverlayFrame>
                         </div>
                     </div>
 
@@ -378,6 +390,7 @@ const SettingsPreview = ({
     local,
     spotlight,
     cold,
+    maxHeightPx,
 }: {
     settingsTab: 'heatmap' | 'original';
     imageUrl: string;
@@ -386,9 +399,10 @@ const SettingsPreview = ({
     local: HeatmapSettings;
     spotlight: SpotlightSettings;
     cold: ColdMapSettings;
+    maxHeightPx: number;
 }) => {
     if (settingsTab === 'original') {
-        return <img src={imageUrl} alt="Original" className={STIMULUS_MEDIA_FIT_CLASS} />;
+        return <img src={imageUrl} alt="Original" className={STIMULUS_MEDIA_FIT_FLEX_CLASS} style={{ maxHeight: maxHeightPx }} />;
     }
     if (mapMode === 'spotlight') {
         return (
@@ -399,7 +413,8 @@ const SettingsPreview = ({
                 reveal={spotlight.reveal}
                 dim={spotlight.dim}
                 threshold={local.threshold}
-                className={`w-full ${STIMULUS_VIEWPORT_MAX_HEIGHT_CLASS}`}
+                borderless fitMaxHeightPx={maxHeightPx}
+                canvasClassName={STIMULUS_MEDIA_FIT_FLEX_CLASS}
             />
         );
     }
@@ -411,7 +426,8 @@ const SettingsPreview = ({
                 intensity={cold.intensity}
                 blur={cold.blur}
                 threshold={cold.threshold}
-                className={`w-full ${STIMULUS_VIEWPORT_MAX_HEIGHT_CLASS}`}
+                borderless fitMaxHeightPx={maxHeightPx}
+                canvasClassName={STIMULUS_MEDIA_FIT_FLEX_CLASS}
             />
         );
     }
@@ -424,7 +440,8 @@ const SettingsPreview = ({
             threshold={local.threshold}
             granularity={local.preset === 'Smooth' ? 'smooth' : 'precise'}
             visualProfile={resolveHeatmapVisualProfile(local.preset)}
-            className={`w-full ${STIMULUS_VIEWPORT_MAX_HEIGHT_CLASS}`}
+            borderless fitMaxHeightPx={maxHeightPx}
+            canvasClassName={STIMULUS_MEDIA_FIT_FLEX_CLASS}
         />
     );
 };
