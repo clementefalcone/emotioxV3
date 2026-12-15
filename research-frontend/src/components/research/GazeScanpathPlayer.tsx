@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AiAnalysisResult } from '../../types/aiAnalysis.types';
+import { downloadBlob, findSupportedVideoFormat } from '../../utils/videoRecording';
 
 type GazeFixation = AiAnalysisResult['gazePath'][number];
 
@@ -11,7 +12,10 @@ interface GazeScanpathPlayerProps {
     routeColor?: string;
     /** When true, canvas is transparent — no background image or dim overlay drawn. */
     transparent?: boolean;
+    paintBackdrop?: (context: CanvasRenderingContext2D, width: number, height: number) => void;
 }
+
+const RECORDING_FPS = 30;
 
 const DURATION_RADIUS: Record<string, number> = {
     brief: 0.018,
@@ -63,6 +67,7 @@ export const GazeScanpathPlayer = ({
     duration = 5,
     routeColor,
     transparent = false,
+    paintBackdrop,
 }: GazeScanpathPlayerProps) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const animRef = useRef<number>(0);
@@ -70,6 +75,8 @@ export const GazeScanpathPlayer = ({
     const [imageLoaded, setImageLoaded] = useState(false);
     const [playing, setPlaying] = useState(false);
     const [progress, setProgress] = useState(0);
+    const [isRecording, setIsRecording] = useState(false);
+    const videoFormat = useMemo(() => findSupportedVideoFormat(), []);
     const bgImageRef = useRef<HTMLImageElement | null>(null);
 
     const sortedPath = useRef<GazeFixation[]>([]);
@@ -211,6 +218,38 @@ export const GazeScanpathPlayer = ({
 
     useEffect(() => () => cancelAnimationFrame(animRef.current), []);
 
+    const recordVideo = useCallback(async (): Promise<void> => {
+        const scanpathCanvas = canvasRef.current;
+        if (!scanpathCanvas || !paintBackdrop || !videoFormat) return;
+        cancelAnimationFrame(animRef.current);
+        setPlaying(false);
+        setIsRecording(true);
+        const output = document.createElement('canvas');
+        output.width = naturalSize.width;
+        output.height = naturalSize.height;
+        const context = output.getContext('2d');
+        if (!context) throw new Error('recordVideo: 2d context unavailable for scanpath output canvas');
+        const recorder = new MediaRecorder(output.captureStream(RECORDING_FPS), { mimeType: videoFormat.mimeType });
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = event => { if (event.data.size > 0) chunks.push(event.data); };
+        const stopped = new Promise<void>(resolve => { recorder.onstop = () => resolve(); });
+        recorder.start();
+        const totalFrames = RECORDING_FPS * duration;
+        for (let frame = 0; frame <= totalFrames; frame++) {
+            const t = frame / totalFrames;
+            renderFrame(t);
+            context.clearRect(0, 0, output.width, output.height);
+            paintBackdrop(context, output.width, output.height);
+            context.drawImage(scanpathCanvas, 0, 0);
+            setProgress(t);
+            await new Promise(resolve => setTimeout(resolve, 1000 / RECORDING_FPS));
+        }
+        recorder.stop();
+        await stopped;
+        downloadBlob(new Blob(chunks, { type: videoFormat.mimeType }), `scanpath.${videoFormat.extension}`);
+        setIsRecording(false);
+    }, [paintBackdrop, videoFormat, naturalSize, duration, renderFrame]);
+
     if (!imageUrl) {
         return (
             <div className="flex h-64 items-center justify-center bg-gray-200">
@@ -223,7 +262,7 @@ export const GazeScanpathPlayer = ({
     const currentTime = (progress * duration).toFixed(1);
 
     return (
-        <div className={transparent
+        <div data-scanpath-player className={transparent
             ? `pointer-events-none ${className}`
             : `overflow-hidden rounded-lg border shadow-sm ${className}`
         }>
@@ -243,6 +282,7 @@ export const GazeScanpathPlayer = ({
                 <button
                     type="button"
                     onClick={playing ? pause : play}
+                    disabled={isRecording}
                     className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:bg-blue-700"
                 >
                     {playing ? (
@@ -280,6 +320,19 @@ export const GazeScanpathPlayer = ({
                     }}
                     className="flex-1 accent-blue-600"
                 />
+
+                {paintBackdrop && videoFormat && (
+                    <button
+                        type="button"
+                        onClick={() => void recordVideo()}
+                        disabled={isRecording || !imageLoaded}
+                        className="flex h-8 flex-shrink-0 items-center gap-1 rounded-full bg-gray-200 px-3 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-60"
+                        title="Download video"
+                    >
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 18h16" /></svg>
+                        {isRecording ? 'Recording…' : 'Video'}
+                    </button>
+                )}
 
                 <span className={transparent
                     ? 'w-16 flex-shrink-0 text-right font-mono text-xs text-gray-300'

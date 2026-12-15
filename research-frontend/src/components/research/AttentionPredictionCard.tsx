@@ -45,6 +45,7 @@ import { StimulusOverlayFrame, ZoomControls, STIMULUS_TRANSFORM_CONTENT_STYLE } 
 import { generateGridAois } from '../../utils/gridAoiGenerator';
 import { AoiTimelineBar } from './AoiTimelineBar';
 import { VideoAoiOverlay } from './VideoAoiOverlay';
+import { AI_AOI_LEVEL_COLORS, paintZoneOutlines, type ZoneOutline } from '../../utils/zoneOutlinePainter';
 import { HeatmapSettingsModal, DEFAULT_SETTINGS, type HeatmapPoint, type HeatmapSettings, type HeatmapViewSettings } from './HeatmapSettingsModal';
 import { MapModeControlBar } from './MapModeControlBar';
 import {
@@ -1234,6 +1235,32 @@ export const AttentionPredictionCard = ({
         [aoiList, aiAnalysis?.autoAois, isPredicting],
     );
 
+    const paintStimulusBackdrop = useCallback((context: CanvasRenderingContext2D, width: number, height: number): void => {
+        const frame = aoiContainerRef.current;
+        if (!frame) throw new Error('paintStimulusBackdrop: stimulus frame is not mounted');
+        const backdrop = Array.from(frame.querySelectorAll<HTMLCanvasElement | HTMLImageElement>('canvas, img'))
+            .find(element => element.offsetParent !== null && !element.closest('[data-scanpath-player]'));
+        if (backdrop) context.drawImage(backdrop, 0, 0, width, height);
+        const aiZones: ZoneOutline[] = layers.aiAois
+            ? displayAutoAois.filter(aoi => !importedAiLabels.has(aoi.label)).map(aoi => ({
+                x: aoi.x, y: aoi.y, width: aoi.width, height: aoi.height,
+                color: AI_AOI_LEVEL_COLORS[aoi.attentionLevel] ?? AI_AOI_LEVEL_COLORS.low,
+                lineDash: aoi.lowConfidence ? 'dotted' : 'dashed',
+                fillAlpha: '18',
+                label: aoi.lowConfidence ? `${aoi.label} (aprox.)` : aoi.label,
+            }))
+            : [];
+        const manualZones: ZoneOutline[] = layers.manualAois
+            ? computedAois.map((aoi, index) => ({
+                x: aoi.x, y: aoi.y, width: aoi.width, height: aoi.height,
+                color: AOI_COLORS[index % AOI_COLORS.length],
+                lineDash: 'solid',
+                fillAlpha: '22',
+            }))
+            : [];
+        paintZoneOutlines(context, [...aiZones, ...manualZones], { width, height, pixelScale: width / frame.clientWidth });
+    }, [layers.aiAois, layers.manualAois, displayAutoAois, importedAiLabels, computedAois]);
+
     const anchoredHeatmapData = useMemo(
         () => heatmapData.map((point) => ({ x: point.x, y: point.y, value: point.value ?? 0 })),
         [heatmapData],
@@ -1652,7 +1679,7 @@ export const AttentionPredictionCard = ({
                                             contentStyle={STIMULUS_TRANSFORM_CONTENT_STYLE}
                                         >
                                             <StimulusOverlayFrame
-                                                containerRef={isAoiEditMode ? aoiContainerRef : undefined}
+                                                containerRef={aoiContainerRef}
                                                 maxDisplayHeightPx={stableMaxHeight}
                                                 onMouseDown={isAoiEditMode && drawingAoi ? (e) => {
                                                     e.preventDefault();
@@ -1798,6 +1825,7 @@ export const AttentionPredictionCard = ({
                                                         routeColor={ROUTE_COLORS[primaryGazeRoute?.id ?? 'typical-scan']}
                                                         className="absolute inset-0 w-full h-full"
                                                         transparent
+                                                        paintBackdrop={paintStimulusBackdrop}
                                                     />
                                                 )}
                                             </StimulusOverlayFrame>

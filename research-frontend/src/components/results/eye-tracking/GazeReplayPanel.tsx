@@ -26,6 +26,7 @@ import { EMOTION_VOCABULARIES, type EmotionScenario } from './emotionScenario';
 import { EmotionScenarioToggle } from './EmotionScenarioToggle';
 import { formatParticipantLabel } from './participantLabel';
 import { WebcamRecordingPlayer } from './WebcamRecordingPlayer';
+import { downloadBlob, findSupportedVideoFormat } from '../../../utils/videoRecording';
 
 const ALL_PARTICIPANTS = '__all__';
 const PLAYBACK_SPEEDS = [0.5, 1, 2, 4];
@@ -59,17 +60,6 @@ const MAX_CANVAS_WIDTH = 1280;
 const EMOTION_BUCKET_MS = 250;
 const EMOTION_STRIP_HEIGHT_RATIO = 0.2;
 const MIN_EMOTION_STRIP_HEIGHT_PX = 120;
-const VIDEO_FORMATS = [
-  { mimeType: 'video/webm;codecs=vp9', extension: 'webm' },
-  { mimeType: 'video/webm', extension: 'webm' },
-  { mimeType: 'video/mp4', extension: 'mp4' },
-];
-
-const findSupportedVideoFormat = () =>
-  typeof MediaRecorder === 'undefined'
-    ? undefined
-    : VIDEO_FORMATS.find(format => MediaRecorder.isTypeSupported(format.mimeType));
-
 const formatSeconds = (timeMs: number): string => `${(timeMs / 1000).toFixed(1)} s`;
 
 const buildParticipantRows = (track: ParticipantTrack, zones: readonly ReplayZone[], timeMs: number): ZoneDwellRow[] => {
@@ -127,17 +117,6 @@ function SegmentedOptions<T extends string | number>({ options, value, onChange,
     </div>
   );
 }
-
-const downloadBlob =(blob: Blob, fileName: string): void => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-};
 
 interface GazeReplayPanelProps {
   readonly imageUrl: string;

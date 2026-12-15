@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { AiAnalysisResult } from '../../types/aiAnalysis.types';
+import { AI_AOI_LEVEL_COLORS } from '../../utils/zoneOutlinePainter';
 
 interface AiAoiOverlayProps {
     autoAois: AiAnalysisResult['autoAois'];
@@ -14,17 +15,11 @@ interface AiAoiOverlayProps {
 export function AiAoiOverlay({ autoAois, importedLabels }: AiAoiOverlayProps): ReactElement | null {
     if (!autoAois?.length) return null;
 
-    const levelColors: Record<string, string> = {
-        high: '#EF4444',
-        medium: '#F59E0B',
-        low: '#94A3B8',
-    };
-
     return (
         <>
             {autoAois.map((aoi, i) => {
                 if (importedLabels?.has(aoi.label)) return null;
-                const color = levelColors[aoi.attentionLevel] ?? '#94A3B8';
+                const color = AI_AOI_LEVEL_COLORS[aoi.attentionLevel] ?? '#94A3B8';
                 const borderStyle = aoi.lowConfidence ? 'dotted' : 'dashed';
                 return (
                     <div
