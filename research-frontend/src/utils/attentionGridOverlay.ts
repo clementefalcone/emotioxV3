@@ -43,3 +43,17 @@ export const paintGridFrame = (
     target.imageSmoothingQuality = 'high';
     target.drawImage(cells, 0, 0, target.canvas.width, target.canvas.height);
 };
+
+export interface MediaRect {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}
+
+export const containedMediaRect = (boxWidth: number, boxHeight: number, mediaWidth: number, mediaHeight: number): MediaRect => {
+    const scale = Math.min(boxWidth / mediaWidth, boxHeight / mediaHeight);
+    const width = mediaWidth * scale;
+    const height = mediaHeight * scale;
+    return { left: (boxWidth - width) / 2, top: (boxHeight - height) / 2, width, height };
+};

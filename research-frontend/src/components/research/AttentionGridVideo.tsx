@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { findFrameIndexAt, paintGridFrame } from '../../utils/attentionGridOverlay';
 import type { AttentionGrid } from '../../utils/videoAttentionGrid';
 import { buildHeatmapPalette } from '../results/cognitive-task/components/paintHeatmap';
@@ -8,9 +8,10 @@ interface AttentionGridVideoProps {
     grid: AttentionGrid;
     videoRef: RefObject<HTMLVideoElement | null>;
     onTimeUpdate: (timeS: number) => void;
+    children?: ReactNode;
 }
 
-export const AttentionGridVideo = ({ videoUrl, grid, videoRef, onTimeUpdate }: AttentionGridVideoProps) => {
+export const AttentionGridVideo = ({ videoUrl, grid, videoRef, onTimeUpdate, children }: AttentionGridVideoProps) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const palette = useMemo(() => buildHeatmapPalette('lab'), []);
 
@@ -54,6 +55,7 @@ export const AttentionGridVideo = ({ videoUrl, grid, videoRef, onTimeUpdate }: A
                 data-testid="grid-heatmap-video"
             />
             <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
+            {children}
         </div>
     );
 };

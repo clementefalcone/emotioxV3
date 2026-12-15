@@ -44,6 +44,7 @@ import {
 import { StimulusOverlayFrame, ZoomControls, STIMULUS_TRANSFORM_CONTENT_STYLE } from './StimulusOverlayFrame';
 import { generateGridAois } from '../../utils/gridAoiGenerator';
 import { AoiTimelineBar } from './AoiTimelineBar';
+import { VideoAoiOverlay } from './VideoAoiOverlay';
 import { HeatmapSettingsModal, DEFAULT_SETTINGS, type HeatmapPoint, type HeatmapSettings, type HeatmapViewSettings } from './HeatmapSettingsModal';
 import { MapModeControlBar } from './MapModeControlBar';
 import {
@@ -1601,13 +1602,18 @@ export const AttentionPredictionCard = ({
                                             data-testid="heatmap-video"
                                         />
                                     )}
+                                    {activeTab === 'heatmap' && heatmapVideoUrl && (
+                                        <VideoAoiOverlay videoRef={heatmapVideoRef} aois={computedAois} colors={AOI_COLORS} currentTime={heatmapVideoTime} isSideBySide />
+                                    )}
                                     {activeTab === 'heatmap' && !heatmapVideoUrl && attentionGrid && (
                                         <AttentionGridVideo
                                             videoUrl={imageUrl}
                                             grid={attentionGrid}
                                             videoRef={heatmapVideoRef}
                                             onTimeUpdate={setHeatmapVideoTime}
-                                        />
+                                        >
+                                            <VideoAoiOverlay videoRef={heatmapVideoRef} aois={computedAois} colors={AOI_COLORS} currentTime={heatmapVideoTime} isSideBySide={false} />
+                                        </AttentionGridVideo>
                                     )}
                                     {activeTab === 'heatmap' && !heatmapVideoUrl && !attentionGrid && (
                                         <VideoThermalGrid

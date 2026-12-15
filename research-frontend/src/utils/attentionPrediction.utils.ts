@@ -470,7 +470,7 @@ export function buildAttentionLayerPreset(
             return {
                 heatmap: context.hasHeatmap,
                 aiAois: false,
-                manualAois: false,
+                manualAois: context.hasManualAois,
                 gaze: false,
             };
         case 'aoi-editor':

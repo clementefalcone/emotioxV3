@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGridPixels, findFrameIndexAt, GRID_OVERLAY_OPACITY, GRID_OVERLAY_THRESHOLD } from '../attentionGridOverlay';
+import { buildGridPixels, containedMediaRect, findFrameIndexAt, GRID_OVERLAY_OPACITY, GRID_OVERLAY_THRESHOLD } from '../attentionGridOverlay';
 
 const frames = [0, 1, 2, 3].map((t) => ({ t, v: [] }));
 
@@ -29,5 +29,15 @@ describe('buildGridPixels', () => {
         expect(pixels[3]).toBe(0);
         expect(pixels[7]).toBe(0);
         expect(pixels[11]).toBe(Math.round(GRID_OVERLAY_OPACITY * 255));
+    });
+});
+
+describe('containedMediaRect', () => {
+    it('pillarboxes media narrower than its box', () => {
+        expect(containedMediaRect(800, 400, 400, 400)).toEqual({ left: 200, top: 0, width: 400, height: 400 });
+    });
+
+    it('letterboxes media wider than its box', () => {
+        expect(containedMediaRect(400, 400, 1600, 800)).toEqual({ left: 0, top: 100, width: 400, height: 200 });
     });
 });

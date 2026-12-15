@@ -29,11 +29,11 @@ describe('attentionPrediction P6 — composite visualization', () => {
         });
     });
 
-    it('keeps Heatmap tab focused on heatmap only', () => {
+    it('shows the heatmap with the manual zones on the Heatmap tab', () => {
         expect(buildAttentionLayerPreset('heatmap', fullContext)).toEqual({
             heatmap: true,
             aiAois: false,
-            manualAois: false,
+            manualAois: true,
             gaze: false,
         });
     });
