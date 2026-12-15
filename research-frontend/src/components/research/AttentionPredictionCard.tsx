@@ -66,17 +66,9 @@ import type { AoiTimeRange } from '../../types/attentionPrediction.types';
 
 /* ─── Constants ─── */
 
-const ROUTE_COLORS: Record<string, string> = {
-    'typical-scan': '#3B82F6',
-    'group-scan': '#10B981',
-    'novelty-search': '#F59E0B',
-};
+const ROUTE_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4'];
 
-const GAZE_ROUTE_LEGEND: Array<{ id: string; color: string; label: string }> = [
-    { id: 'typical-scan', color: ROUTE_COLORS['typical-scan'], label: 'Typical Scan (Vertical Flow)' },
-    { id: 'group-scan', color: ROUTE_COLORS['group-scan'], label: 'Group/Area Scan' },
-    { id: 'novelty-search', color: ROUTE_COLORS['novelty-search'], label: 'Novelty/Differentiation Search' },
-];
+const routeColorAt = (index: number): string => ROUTE_COLORS[index % ROUTE_COLORS.length];
 
 const AOI_COLORS = ['#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B', '#10B981', '#EF4444', '#06B6D4'];
 
@@ -1803,12 +1795,12 @@ export const AttentionPredictionCard = ({
                                                     />
                                                 )}
 
-                                                {layers.gaze && gazeMode === 'static' && gazeRoutes.map(route => (
+                                                {layers.gaze && gazeMode === 'static' && gazeRoutes.map((route, index) => (
                                                     <GazePathOverlay
                                                         key={route.id}
                                                         gazePath={route.fixations}
                                                         visible={visibleRoutes.has(route.id)}
-                                                        routeColor={ROUTE_COLORS[route.id] ?? '#8B5CF6'}
+                                                        routeColor={routeColorAt(index)}
                                                         markerId={route.id}
                                                     />
                                                 ))}
@@ -1818,7 +1810,6 @@ export const AttentionPredictionCard = ({
                                                         imageUrl={imageUrl}
                                                         gazePath={animatedGazePath}
                                                         duration={5}
-                                                        routeColor={ROUTE_COLORS[primaryGazeRoute?.id ?? 'typical-scan']}
                                                         className="absolute inset-0 w-full h-full"
                                                         transparent
                                                         paintBackdrop={paintStimulusBackdrop}
@@ -1921,12 +1912,12 @@ export const AttentionPredictionCard = ({
                             {layers.manualAois && computedAois.map((aoi, index) => (
                                 <ManualAoiOutline key={aoi.id} aoi={aoi} color={AOI_COLORS[index % AOI_COLORS.length]} />
                             ))}
-                            {layers.gaze && gazeRoutes.map(route => (
+                            {layers.gaze && gazeRoutes.map((route, index) => (
                                 <GazePathOverlay
                                     key={route.id}
                                     gazePath={route.fixations}
                                     visible={visibleRoutes.has(route.id)}
-                                    routeColor={ROUTE_COLORS[route.id] ?? '#8B5CF6'}
+                                    routeColor={routeColorAt(index)}
                                     markerId={`settings-${route.id}`}
                                 />
                             ))}
@@ -2152,8 +2143,8 @@ const GazeRouteBar = ({
         {gazeMode === 'static' && (
             <>
                 <span className="text-[10px] text-gray-400 uppercase tracking-wider mr-1">Routes:</span>
-                {gazeRoutes.map(route => {
-                    const color = ROUTE_COLORS[route.id] ?? '#8B5CF6';
+                {gazeRoutes.map((route, index) => {
+                    const color = routeColorAt(index);
                     const active = visibleRoutes.has(route.id);
                     return (
                         <button
@@ -2172,16 +2163,6 @@ const GazeRouteBar = ({
                     );
                 })}
             </>
-        )}
-        {gazeMode === 'static' && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 w-full sm:w-auto">
-                {GAZE_ROUTE_LEGEND.filter(item => gazeRoutes.some(r => r.id === item.id)).map(item => (
-                    <span key={item.id} className="flex items-center gap-1.5 text-[11px] text-gray-600">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                        {item.label}
-                    </span>
-                ))}
-            </div>
         )}
     </div>
 );
