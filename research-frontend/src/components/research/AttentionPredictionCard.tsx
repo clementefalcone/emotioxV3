@@ -879,7 +879,7 @@ export const AttentionPredictionCard = ({
     const [coldSettings, setColdSettings] = useState<ColdMapSettings>({ ...DEFAULT_COLD_MAP_SETTINGS });
 
     /* ── Gaze state ── */
-    const [visibleRoutes, setVisibleRoutes] = useState<Set<string>>(new Set(['typical-scan', 'group-scan', 'novelty-search']));
+    const [hiddenRoutes, setHiddenRoutes] = useState<Set<string>>(new Set());
     const [gazeMode, setGazeMode] = useState<'static' | 'animated'>('static');
 
     /* ── Refs ── */
@@ -1314,7 +1314,7 @@ export const AttentionPredictionCard = ({
         setActiveTab(tab);
         applyTabLayers(tab, context);
         setGazeMode('static');
-        setVisibleRoutes(new Set(['typical-scan', 'group-scan', 'novelty-search']));
+        setHiddenRoutes(new Set());
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [stimulusMediaId, initialTab, applyTabLayers]);
 
@@ -1337,6 +1337,11 @@ export const AttentionPredictionCard = ({
         }
     }, [aoiList.length, activeTab, applyTabLayers]);
 
+    const visibleRoutes = useMemo(
+        () => new Set(gazeRoutes.filter(route => !hiddenRoutes.has(route.id)).map(route => route.id)),
+        [gazeRoutes, hiddenRoutes],
+    );
+
     const primaryGazeRoute = useMemo(
         () => gazeRoutes.find((route) => visibleRoutes.has(route.id)) ?? gazeRoutes[0],
         [gazeRoutes, visibleRoutes],
@@ -1348,7 +1353,7 @@ export const AttentionPredictionCard = ({
     );
 
     const toggleGazeRoute = useCallback((id: string): void => {
-        setVisibleRoutes(prev => {
+        setHiddenRoutes(prev => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id); else next.add(id);
             return next;
