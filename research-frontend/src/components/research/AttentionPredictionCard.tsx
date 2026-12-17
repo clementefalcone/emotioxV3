@@ -1249,6 +1249,7 @@ export const AttentionPredictionCard = ({
                 color: AOI_COLORS[index % AOI_COLORS.length],
                 lineDash: 'solid',
                 fillAlpha: '22',
+                label: `${aoi.label} — ${aoi.percentage}%`,
             }))
             : [];
         paintZoneOutlines(context, [...aiZones, ...manualZones], { width, height, pixelScale: width / frame.clientWidth });
@@ -1781,7 +1782,7 @@ export const AttentionPredictionCard = ({
                                                             />
                                                         );
                                                     }
-                                                    return <ManualAoiOutline key={aoi.id} aoi={aoi} color={color} />;
+                                                    return <ManualAoiOutline key={aoi.id} aoi={aoi} color={color} percentage={aoi.percentage} />;
                                                 })}
 
                                                 {isAoiEditMode && aoiCurrent && aoiCurrent.w > 0 && (
@@ -1910,7 +1911,7 @@ export const AttentionPredictionCard = ({
                         <>
                             {layers.aiAois && <AiAoiOverlay autoAois={displayAutoAois} importedLabels={importedAiLabels} />}
                             {layers.manualAois && computedAois.map((aoi, index) => (
-                                <ManualAoiOutline key={aoi.id} aoi={aoi} color={AOI_COLORS[index % AOI_COLORS.length]} />
+                                <ManualAoiOutline key={aoi.id} aoi={aoi} color={AOI_COLORS[index % AOI_COLORS.length]} percentage={aoi.percentage} />
                             ))}
                             {layers.gaze && gazeRoutes.map((route, index) => (
                                 <GazePathOverlay

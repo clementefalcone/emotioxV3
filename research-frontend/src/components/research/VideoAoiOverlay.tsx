@@ -6,7 +6,7 @@ import { containedMediaRect, type MediaRect } from '../../utils/attentionGridOve
 
 interface VideoAoiOverlayProps {
     videoRef: RefObject<HTMLVideoElement | null>;
-    aois: ManualAOI[];
+    aois: Array<ManualAOI & { percentage: number }>;
     colors: string[];
     currentTime: number;
     isSideBySide: boolean;
@@ -43,7 +43,7 @@ export const VideoAoiOverlay = ({ videoRef, aois, colors, currentTime, isSideByS
     return (
         <div className="pointer-events-none absolute" style={frameRect} data-testid="video-aoi-overlay">
             {aois.map((aoi, index) => isAoiActiveAt(aoi.timeRanges, currentTime) && (
-                <ManualAoiOutline key={aoi.id} aoi={aoi} color={colors[index % colors.length]} />
+                <ManualAoiOutline key={aoi.id} aoi={aoi} color={colors[index % colors.length]} percentage={aoi.percentage} />
             ))}
         </div>
     );
