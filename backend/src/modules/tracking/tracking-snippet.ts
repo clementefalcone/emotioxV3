@@ -186,6 +186,12 @@ function pageHtmlWithoutFieldValues(){
     for(var j=0;j<fields.length;j++)fields[j].removeAttribute("value");
     var textareas=root.querySelectorAll("textarea");
     for(var k=0;k<textareas.length;k++)textareas[k].textContent="";
+    var head=root.querySelector("head");
+    if(head&&!root.querySelector("base[href]")){
+        var base=document.createElement("base");
+        base.setAttribute("href",pageAddress(document.baseURI));
+        head.insertBefore(base,head.firstChild);
+    }
     return root.outerHTML;
 }
 

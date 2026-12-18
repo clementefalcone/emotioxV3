@@ -39,10 +39,11 @@ describe('fetchPublicUrl', () => {
             .mockResolvedValueOnce(new Response('ok', { status: 200 }));
         vi.stubGlobal('fetch', fetchMock);
 
-        const response = await fetchPublicUrl('https://93.184.216.34/font.woff2');
+        const { response, finalUrl } = await fetchPublicUrl('https://93.184.216.34/font.woff2');
 
         expect(response.status).toBe(200);
         expect(String(fetchMock.mock.calls[1][0])).toBe('https://93.184.216.34/v2/font.woff2');
+        expect(finalUrl).toBe('https://93.184.216.34/v2/font.woff2');
     });
 
     it('stops reading a body larger than the limit', async () => {
@@ -55,7 +56,7 @@ describe('fetchPublicUrl', () => {
     it('returns a body within the limit with its headers', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('body{}', { status: 200, headers: { 'content-type': 'text/css' } })));
 
-        const response = await fetchPublicUrl('https://93.184.216.34/style.css');
+        const { response } = await fetchPublicUrl('https://93.184.216.34/style.css');
 
         expect(await response.text()).toBe('body{}');
         expect(response.headers.get('content-type')).toBe('text/css');

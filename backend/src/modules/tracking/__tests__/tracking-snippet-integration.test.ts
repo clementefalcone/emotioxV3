@@ -1144,6 +1144,10 @@ describe('generateTrackingSnippet — only what the study needs leaves the page'
         expect(js).toContain('var html=pageHtmlWithoutFieldValues();');
     });
 
+    it('pins the snapshot to the page address without query or fragment so relative assets resolve', () => {
+        expect(js).toContain('base.setAttribute("href",pageAddress(document.baseURI));');
+    });
+
     it('sends clicks without the clicked text', () => {
         expect(js).not.toContain('targetText');
     });

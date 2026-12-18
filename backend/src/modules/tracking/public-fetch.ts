@@ -66,13 +66,20 @@ const readCappedBody = async (response: Response, url: string): Promise<Response
     return new Response(Buffer.concat(chunks), { status: response.status, headers: response.headers });
 };
 
-export const fetchPublicUrl = async (rawUrl: string): Promise<Response> => {
+export interface PublicFetchResult {
+    response: Response;
+    finalUrl: string;
+}
+
+export const fetchPublicUrl = async (rawUrl: string): Promise<PublicFetchResult> => {
     let current = rawUrl;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         const url = await assertPublicUrl(current);
         const response = await fetch(url, { headers: { 'User-Agent': PROXY_USER_AGENT }, redirect: 'manual' });
         const location = response.headers.get('location');
-        if (response.status < 300 || response.status >= 400 || !location) return readCappedBody(response, current);
+        if (response.status < 300 || response.status >= 400 || !location) {
+            return { response: await readCappedBody(response, current), finalUrl: url.toString() };
+        }
         current = new URL(location, url).toString();
     }
     throw new BlockedUrlError(`Too many redirects for ${rawUrl}`);

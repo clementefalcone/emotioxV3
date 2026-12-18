@@ -24,14 +24,31 @@ describe('rewriteStylesheet', () => {
 });
 
 describe('renderInertPage', () => {
-    it('removes scripts and inline handlers and pins relative urls to the page origin', () => {
+    it('removes scripts and inline handlers and pins relative urls to the page address', () => {
         const html = '<html><head><script>alert(1)</script><script src="/x.js"/></head><body onclick="x()"><img src="a.png"></body></html>';
 
         const result = renderInertPage(html, 'https://site.example.com/deep/page', PROXY);
 
         expect(result).not.toContain('script');
         expect(result).not.toContain('onclick');
-        expect(result).toContain('<head><base href="https://site.example.com/"><style>* { pointer-events: none !important;');
+        expect(result).toContain('<head><base href="https://site.example.com/deep/page"><style>* { pointer-events: none !important;');
+    });
+
+    it('resolves relative stylesheets from the page folder, not the site root', () => {
+        const html = '<head><link rel="stylesheet" href="css/site.css?v=12"></head>';
+
+        const result = renderInertPage(html, 'https://site.example.com/es/new/v12/', PROXY);
+
+        expect(result).toContain(`href="${proxied('https://site.example.com/es/new/v12/css/site.css?v=12')}"`);
+    });
+
+    it('resolves relative urls from the base the page declares', () => {
+        const html = '<head><base href="https://site.example.com/es/new/v12/"><link rel="stylesheet" href="css/site.css"></head>';
+
+        const result = renderInertPage(html, 'https://site.example.com/es/new/v12', PROXY);
+
+        expect(result).toContain(`href="${proxied('https://site.example.com/es/new/v12/css/site.css')}"`);
+        expect(result).toContain('<head><base href="https://site.example.com/es/new/v12/">');
     });
 
     it('disables interaction in pages written with an uppercase HEAD', () => {

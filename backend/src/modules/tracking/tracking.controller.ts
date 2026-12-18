@@ -415,9 +415,9 @@ export const handleTrackingRoutes = async (
             if (!pageUrl) return error('Missing url parameter', 400, undefined, origin);
 
             try {
-                const response = await fetchPublicUrl(pageUrl);
+                const { response, finalUrl } = await fetchPublicUrl(pageUrl);
                 const apiBase = process.env.API_BASE_URL || 'https://emotio.cx/api';
-                const html = renderInertPage(await response.text(), pageUrl, `${apiBase}/tracking/${proxyPageMatch[1]}/proxy-asset?url=`);
+                const html = renderInertPage(await response.text(), finalUrl, `${apiBase}/tracking/${proxyPageMatch[1]}/proxy-asset?url=`);
                 return inertPageResponse(html, origin);
             } catch (err) {
                 if (err instanceof BlockedUrlError) return error(err.message, 400, undefined, origin);
