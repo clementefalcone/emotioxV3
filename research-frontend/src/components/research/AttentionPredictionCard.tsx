@@ -862,7 +862,7 @@ export const AttentionPredictionCard = ({
     const heatmapViewSnapshotRef = useRef<HeatmapViewSettings | null>(null);
     const [settings, setSettings] = useState<HeatmapSettings>(() => {
         if (autoPresets) {
-            return { blur: autoPresets.blur, opacity: autoPresets.opacity, threshold: autoPresets.threshold, preset: 'Precise' };
+            return { ...DEFAULT_SETTINGS, blur: autoPresets.blur, opacity: autoPresets.opacity, threshold: autoPresets.threshold, preset: 'Precise' };
         }
         return { ...DEFAULT_SETTINGS };
     });
@@ -963,7 +963,7 @@ export const AttentionPredictionCard = ({
     /* ── Auto-presets sync ── */
     useEffect(() => {
         if (autoPresets) {
-            setSettings({ blur: autoPresets.blur, opacity: autoPresets.opacity, threshold: autoPresets.threshold, preset: 'Precise' });
+            setSettings(prev => ({ ...prev, blur: autoPresets.blur, opacity: autoPresets.opacity, threshold: autoPresets.threshold, preset: 'Precise' }));
         }
     }, [autoPresets]);
 
@@ -1753,6 +1753,7 @@ export const AttentionPredictionCard = ({
                                                                 imageUrl={viewportImageUrl} data={heatmapData}
                                                                 blur={heatmapBlur} opacity={heatmapOpacity}
                                                                 threshold={heatmapThreshold}
+                                                                darkOverlay={settings.darkOverlay}
                                                                 granularity={heatmapGranularity}
                                                                 visualProfile={heatmapVisualProfile}
                                                                 borderless fitMaxHeightPx={stableMaxHeight}

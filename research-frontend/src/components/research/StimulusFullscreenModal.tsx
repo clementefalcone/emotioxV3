@@ -63,6 +63,7 @@ const FullscreenPreview = ({
                 blur={settings.blur}
                 opacity={settings.opacity}
                 threshold={settings.threshold}
+                darkOverlay={settings.darkOverlay}
                 granularity={settings.preset === 'Smooth' ? 'smooth' : 'precise'}
                 visualProfile={resolveHeatmapVisualProfile(settings.preset)}
                 canvasClassName={RENDERER_CLASS}

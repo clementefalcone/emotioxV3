@@ -29,6 +29,7 @@ export interface HeatmapSettings {
     blur: number;
     opacity: number;
     threshold: number;
+    darkOverlay: number;
     preset: string;
 }
 
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS: HeatmapSettings = {
     blur: 5,
     opacity: 45,
     threshold: 68,
+    darkOverlay: 0,
     preset: 'Lab',
 };
 
@@ -438,6 +440,7 @@ const SettingsPreview = ({
             blur={local.blur}
             opacity={local.opacity}
             threshold={local.threshold}
+            darkOverlay={local.darkOverlay}
             granularity={local.preset === 'Smooth' ? 'smooth' : 'precise'}
             visualProfile={resolveHeatmapVisualProfile(local.preset)}
             borderless fitMaxHeightPx={maxHeightPx}
@@ -607,6 +610,10 @@ const ClassicControls = ({
                 className="w-full accent-blue-600"
             />
         </div>
+
+        <SliderControl label="Dark layer" value={local.darkOverlay} min={0} max={80} suffix="%"
+            description="Black layer that darkens the image to highlight the heatmap"
+            onChange={v => onLocalChange(prev => ({ ...prev, darkOverlay: v }))} />
     </>
 );
 
