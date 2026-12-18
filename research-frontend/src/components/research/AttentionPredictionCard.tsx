@@ -14,6 +14,8 @@ import { resolveMediaUrl } from '../../services/media.service';
 import { GazePathOverlay } from './GazePathOverlay';
 import { AiAoiOverlay } from './AiAoiOverlay';
 import { AoiRectEditor } from './AoiRectEditor';
+import { EmotionalProjectionBadge } from './EmotionalProjectionBadge';
+import { buildProjectionGrid, projectEmotionInBox } from '../../utils/emotionalProjection';
 import type { AiAnalysisResult } from '../../types/aiAnalysis.types';
 import type { ManualAOI } from '../../types/attentionPrediction.types';
 import {
@@ -27,6 +29,7 @@ import {
     normalizeManualAois,
     reconcileAutoAoisWithManual,
     computeAoiAttentionShare,
+    heatmapPointToPercent,
     estimateExposureTime,
     anchorGazePathToHeatmap,
     anchorGazeRoutesToHeatmap,
@@ -85,6 +88,7 @@ const TAB_ICONS: Record<string, ReactNode> = {
 
 interface AOIWithStats extends ManualAOI {
     percentage: number;
+    emotionalProjection: number | null;
 }
 
 type TabId = AttentionPredictionTabId;
@@ -1215,13 +1219,25 @@ export const AttentionPredictionCard = ({
     }, [pendingImportAois]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /* ── Computed data ── */
+    const projectionGrid = useMemo(
+        () => attentionGrid || heatmapData.length === 0
+            ? null
+            : buildProjectionGrid(heatmapData.map(point => {
+                const value = point.value ?? 0;
+                const { px, py } = heatmapPointToPercent({ x: point.x, y: point.y, value });
+                return { x: px, y: py, value };
+            })),
+        [heatmapData, attentionGrid],
+    );
+
     const computedAois: AOIWithStats[] = useMemo(() => {
         const saliencyPoints = heatmapData.map(p => ({ x: p.x, y: p.y, value: p.value ?? 0 }));
         return aoiList.map(aoi => ({
             ...aoi,
             percentage: attentionGrid ? computeAoiGridShare(aoi, attentionGrid) : computeAoiAttentionShare(aoi, saliencyPoints),
+            emotionalProjection: projectionGrid ? projectEmotionInBox(projectionGrid, aoi) : null,
         }));
-    }, [aoiList, heatmapData, attentionGrid]);
+    }, [aoiList, heatmapData, attentionGrid, projectionGrid]);
 
     const displayAutoAois = useMemo(
         () => isPredicting ? [] : reconcileAutoAoisWithManual(aoiList, aiAnalysis?.autoAois ?? []),
@@ -2296,6 +2312,9 @@ const AoiChipList = ({
                     <span className="font-semibold" style={{ color }} title={`~${estimateExposureTime(aoi.percentage)} estimated exposure`}>
                         {aoi.percentage}%
                     </span>
+                    {aoi.emotionalProjection !== null && (
+                        <EmotionalProjectionBadge score={aoi.emotionalProjection} kind="projected" />
+                    )}
                     <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onRemove(aoi.id); }}
