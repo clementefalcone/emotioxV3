@@ -257,7 +257,7 @@ export const WebsiteTrackingResults = ({ researchId }: WebsiteTrackingResultsPro
                                 onChange={(val) => setSelectedPageUrl(val)}
                                 options={(pages || []).map((page) => ({
                                     value: page.pageUrl,
-                                    label: `${page.pageTitle || shortenUrl(page.pageUrl)} — ${page.sessionCount} views`,
+                                    label: [shortenUrl(page.pageUrl), page.pageTitle].filter(Boolean).join(' · ') + ` — ${page.sessionCount} views`,
                                 }))}
                                 placeholder="Select a page"
                             />
