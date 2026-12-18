@@ -3,18 +3,24 @@ import { Sparkles, Loader2 } from 'lucide-react';
 import { DEFAULT_HEATMAP_SETTINGS } from './HeatmapSettingsModal';
 import { HeatmapRenderer } from '../cognitive-task/components/HeatmapRenderer';
 import { mediaService } from '../../../services/media.service';
-import type { EyeTrackingStimulus } from '../../../services/analytics.service';
+import type { EyeTrackingAOI, EyeTrackingStimulus } from '../../../services/analytics.service';
+import { PredictionAgreementPanel } from './PredictionAgreementPanel';
+import type { PercentPoint } from './predictionAgreement';
 
 export const PredictionPanel = ({
   stimulus,
   researchId,
   onPredictionComplete,
   displayImageUrl,
+  fixations,
+  aois,
 }: {
   stimulus: EyeTrackingStimulus & { stimulusUrl: string };
   researchId: string;
   onPredictionComplete: () => void;
   displayImageUrl?: string;
+  fixations: PercentPoint[];
+  aois: EyeTrackingAOI[];
 }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -91,6 +97,9 @@ export const PredictionPanel = ({
             <span className="w-6 text-right">{settings.darkOverlay}</span>
           </label>
         </div>
+        {fixations.length > 0 && (
+          <PredictionAgreementPanel predicted={stimulus.predictionHeatmap} fixations={fixations} aois={aois} />
+        )}
       </div>
     );
   }

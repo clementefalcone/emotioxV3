@@ -622,7 +622,7 @@ export const StimulusCard = ({ stimulus: rawStimulus, researchId, stageId, onRef
         ) : viewMode === 'emotions' ? (
           <EmotionPanel emotions={shownStimulus.emotions} curve={emotionCurve} scenario={emotionScenario} onScenarioChange={setEmotionScenario} />
         ) : viewMode === 'prediction' ? (
-          <PredictionPanel stimulus={stimulus} researchId={researchId} onPredictionComplete={onRefresh} displayImageUrl={effectiveStimulusUrl} />
+          <PredictionPanel stimulus={stimulus} researchId={researchId} onPredictionComplete={onRefresh} displayImageUrl={effectiveStimulusUrl} fixations={filteredHeatmapData} aois={shownStimulus.aois} />
         ) : stimulus.stimulusUrl ? (
           <div ref={setImageContainerRef} className="w-full relative">
             {viewMode === 'heatmap' && hasHeatData ? (
