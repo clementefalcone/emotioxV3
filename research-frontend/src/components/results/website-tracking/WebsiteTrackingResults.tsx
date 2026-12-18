@@ -6,14 +6,16 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     MousePointerClick, Users, Activity, AlertTriangle,
-    Download, ArrowDownUp, PlayCircle, TrendingDown, Eye, Grid3X3, SmilePlus, Scan,
+    Download, ArrowDownUp, PlayCircle, TrendingDown, Eye, Grid3X3, SmilePlus, Scan, Trash2,
 } from 'lucide-react';
 import * as trackingService from '../../../services/tracking.service';
 import { EmptyState } from '../../ui/EmptyState';
 import { CustomSelect } from '../../ui/CustomSelect';
+import { ConfirmationModal } from '../../ui/ConfirmationModal';
+import { useToast } from '../../../hooks/useToast';
 import { MultiLayerHeatmap } from './MultiLayerHeatmap';
 import { WebTrackingReportButton } from './WebTrackingReportButton';
 import { SessionReplayPlayer } from './SessionReplayPlayer';
@@ -52,6 +54,9 @@ export const WebsiteTrackingResults = ({ researchId }: WebsiteTrackingResultsPro
     const [dateTo, setDateTo] = useState('');
     const [exporting, setExporting] = useState(false);
     const [replaySessionId, setReplaySessionId] = useState<string | null>(null);
+    const [isDeletePageOpen, setIsDeletePageOpen] = useState(false);
+    const queryClient = useQueryClient();
+    const toast = useToast();
 
     // Live sessions — real-time via React Query (5s refresh)
     const { data: liveData } = useQuery({
@@ -110,6 +115,16 @@ export const WebsiteTrackingResults = ({ researchId }: WebsiteTrackingResultsPro
         () => pages?.find((p) => p.pageUrl === selectedPageUrl),
         [pages, selectedPageUrl]
     );
+
+    const deletePage = useMutation({
+        mutationFn: (pageUrl: string) => trackingService.deleteTrackedPage(researchId, pageUrl),
+        onSuccess: () => {
+            setIsDeletePageOpen(false);
+            setSelectedPageUrl(undefined);
+            queryClient.invalidateQueries({ queryKey: ['tracking', researchId] });
+        },
+        onError: (err: unknown) => toast.error(`Failed to delete page ${selectedPageUrl}: ${err instanceof Error ? err.message : String(err)}`),
+    });
 
     const selectedScreenshotUrl = useMemo(() => {
         if (!selectedPage) return null;
@@ -247,6 +262,26 @@ export const WebsiteTrackingResults = ({ researchId }: WebsiteTrackingResultsPro
                                 placeholder="Select a page"
                             />
                         </div>
+                        <Tip tip="Delete this page and all its recorded sessions">
+                            <button
+                                type="button"
+                                onClick={() => setIsDeletePageOpen(true)}
+                                disabled={!selectedPageUrl}
+                                aria-label="Delete page"
+                                className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                            >
+                                <Trash2 className="h-4 w-4" />
+                            </button>
+                        </Tip>
+                        <ConfirmationModal
+                            isOpen={isDeletePageOpen}
+                            onClose={() => setIsDeletePageOpen(false)}
+                            onConfirm={() => selectedPageUrl && deletePage.mutate(selectedPageUrl)}
+                            title="Delete page"
+                            message={`${selectedPageUrl} and its ${selectedPage?.sessionCount ?? 0} sessions will be permanently deleted. This cannot be undone.`}
+                            confirmText="Delete"
+                            isLoading={deletePage.isPending}
+                        />
 
                         {/* Layer toggles */}
                         <div className="flex items-center gap-1">

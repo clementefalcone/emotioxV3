@@ -45,6 +45,7 @@ import {
     getClickHeatmapData,
     getOverviewMetrics,
     getTrackedPages,
+    deleteTrackedPage,
     getScrollDepthData,
     getSessionEvents,
     getPageFunnels,
@@ -302,6 +303,43 @@ describe('getOverviewMetrics', () => {
         expect(result.pagesTracked).toBe(3);
         expect(result.totalEvents).toBe(150);
         expect(result.avgSessionDuration).toBe(46); // rounded
+    });
+});
+
+describe('deleteTrackedPage', () => {
+    it('deletes the page row and its sessions in one transaction', async () => {
+        mockQuery
+            .mockResolvedValueOnce(BEGIN)
+            .mockResolvedValueOnce({ rows: [], rowCount: 1 })
+            .mockResolvedValueOnce({ rows: [], rowCount: 4 })
+            .mockResolvedValueOnce({ rows: [] });
+
+        const result = await deleteTrackedPage('r1', 'https://example.com/a');
+
+        expect(result).toEqual({ deletedSessions: 4 });
+        expect(mockQuery.mock.calls.map((call) => call[0])).toEqual([
+            'BEGIN',
+            'DELETE FROM tracking_pages WHERE research_id = ? AND page_url = ?',
+            'DELETE FROM tracking_sessions WHERE research_id = ? AND page_url = ?',
+            'COMMIT',
+        ]);
+        expect(mockRelease).toHaveBeenCalled();
+    });
+
+    it('returns null and rolls back when the page does not exist', async () => {
+        mockQuery
+            .mockResolvedValueOnce(BEGIN)
+            .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+            .mockResolvedValueOnce({ rows: [] });
+
+        const result = await deleteTrackedPage('r1', 'https://example.com/missing');
+
+        expect(result).toBeNull();
+        expect(mockQuery.mock.calls.map((call) => call[0])).toEqual([
+            'BEGIN',
+            'DELETE FROM tracking_pages WHERE research_id = ? AND page_url = ?',
+            'ROLLBACK',
+        ]);
     });
 });
 

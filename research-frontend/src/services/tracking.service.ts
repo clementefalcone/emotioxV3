@@ -123,6 +123,10 @@ export const getTrackedPages = async (researchId: string): Promise<TrackedPage[]
     return response.pages;
 };
 
+export const deleteTrackedPage = async (researchId: string, pageUrl: string): Promise<{ deletedSessions: number }> => {
+    return apiClient.delete<{ deletedSessions: number }>(`/tracking/${researchId}/pages`, { params: { url: pageUrl } });
+};
+
 export const getClickHeatmap = async (
     researchId: string,
     pageUrl?: string,

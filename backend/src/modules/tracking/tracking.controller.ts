@@ -28,6 +28,7 @@ import {
     getAttentionHeatmapData,
     savePageSnapshot,
     deleteVisitorData,
+    deleteTrackedPage,
     getPageSnapshotHtml,
     getFrictionSummary,
     getSessionFrictionTags,
@@ -404,6 +405,17 @@ export const handleTrackingRoutes = async (
             const researchId = pagesMatch[1];
             const pages = await getTrackedPages(researchId);
             return success({ pages }, 200, undefined, origin);
+        }
+
+        if (pagesMatch && httpMethod === 'DELETE') {
+            const researchId = pagesMatch[1];
+            const pageUrl = event.queryStringParameters?.url
+                ? decodeURIComponent(event.queryStringParameters.url)
+                : null;
+            if (!pageUrl) return error('Missing url parameter', 400, undefined, origin);
+            const deleted = await deleteTrackedPage(researchId, pageUrl);
+            if (!deleted) return error(`Page ${pageUrl} not found in tracking_pages for research ${researchId}`, 404, undefined, origin);
+            return success(deleted, 200, undefined, origin);
         }
 
         // GET /tracking/:researchId/proxy-page?url=URL — proxy page for same-origin iframe rendering

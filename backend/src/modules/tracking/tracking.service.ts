@@ -554,6 +554,28 @@ export const deleteVisitorData = async (researchId: string, visitorId: string): 
     return deletedSessions;
 };
 
+export const deleteTrackedPage = async (researchId: string, pageUrl: string): Promise<{ deletedSessions: number } | null> => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const page = await client.query('DELETE FROM tracking_pages WHERE research_id = ? AND page_url = ?', [researchId, pageUrl]);
+        if (!page.rowCount) {
+            await client.query('ROLLBACK');
+            return null;
+        }
+        const sessions = await client.query('DELETE FROM tracking_sessions WHERE research_id = ? AND page_url = ?', [researchId, pageUrl]);
+        await client.query('COMMIT');
+        const deletedSessions = sessions.rowCount ?? 0;
+        console.info(JSON.stringify({ event: 'tracking_page_deleted', researchId, deletedSessions }));
+        return { deletedSessions };
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
 export const savePageSnapshot = async (
     researchId: string,
     pageUrl: string,

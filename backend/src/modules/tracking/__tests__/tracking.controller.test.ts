@@ -39,6 +39,7 @@ vi.mock('../tracking.service', async () => ({
     getAttentionHeatmapData: vi.fn().mockResolvedValue({ points: [] }),
     savePageSnapshot: vi.fn().mockResolvedValue(undefined),
     deleteVisitorData: vi.fn().mockResolvedValue(4),
+    deleteTrackedPage: vi.fn().mockResolvedValue({ deletedSessions: 3 }),
     getPageSnapshotHtml: vi.fn().mockResolvedValue('<html><head></head><body><img src=x onerror="alert(1)"></body></html>'),
     getFrictionSummary: vi.fn().mockResolvedValue({ tags: [] }),
     getSessionFrictionTags: vi.fn().mockResolvedValue([]),
@@ -131,6 +132,7 @@ import {
     savePageSnapshot,
     recordCaptureError,
     deleteVisitorData,
+    deleteTrackedPage,
 } from '../tracking.service';
 import { generateTrackingSnippet, generateEmbedSnippet } from '../tracking-snippet';
 import { requireAuth } from '../../../utils/auth.local';
@@ -522,6 +524,29 @@ describe('handleTrackingRoutes', () => {
         const res = await handleTrackingRoutes(mockEvent('GET', '/tracking/r1/pages'));
         expect(res.statusCode).toBe(200);
         expect(getTrackedPages).toHaveBeenCalledWith('r1');
+    });
+
+    it('DELETE /tracking/:id/pages removes the page given by url', async () => {
+        const res = await handleTrackingRoutes(
+            mockEvent('DELETE', '/tracking/r1/pages', { query: { url: encodeURIComponent('https://example.com/a') } }),
+        );
+        expect(res.statusCode).toBe(200);
+        expect(JSON.parse(res.body)).toMatchObject({ deletedSessions: 3 });
+        expect(deleteTrackedPage).toHaveBeenCalledWith('r1', 'https://example.com/a');
+    });
+
+    it('DELETE /tracking/:id/pages rejects a missing url', async () => {
+        const res = await handleTrackingRoutes(mockEvent('DELETE', '/tracking/r1/pages'));
+        expect(res.statusCode).toBe(400);
+        expect(deleteTrackedPage).not.toHaveBeenCalled();
+    });
+
+    it('DELETE /tracking/:id/pages returns 404 for an unknown page', async () => {
+        vi.mocked(deleteTrackedPage).mockResolvedValueOnce(null);
+        const res = await handleTrackingRoutes(
+            mockEvent('DELETE', '/tracking/r1/pages', { query: { url: 'https://example.com/missing' } }),
+        );
+        expect(res.statusCode).toBe(404);
     });
 
     it('GET /tracking/:id/heatmap passes page and device params', async () => {
